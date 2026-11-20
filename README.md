@@ -383,6 +383,10 @@ Free plan: no money. But every request now counts toward the 100,000 a day, stat
 icons) included; before, those were free and not counted. Live traffic on 21 Nov was 1 page request in 10 minutes
 (`wrangler tail`). The old cache served 3 of 66 live page requests on 20 Nov (5%).
 Still to try: caching the home page per country with `Vary` on a country header, if Cloudflare supports that here.
+Uncached builds with the code of commit 66b79da, on a throwaway Worker (`tmp/probe-ab.mjs`, 1 round). First request on
+a new copy: station 12 ms (got the loading page: the directory was over 1 s), home 7, search 8. Later requests: station
+5, 5; home 2, 2; search 4, 5. Before the 21 Nov changes, first requests were station 10–18, home 7–15, search 10–16.
+One sample each, so treat them as ±2× noisy.
 
 Cloudflare WAF custom rules on the zone (Free plan, 4 of 5; 1–2 added 18 Nov 2026 with the owner's yes, 3–4 on 20 Nov
 when the owner asked to keep only bots that bring visitors: Google, Bing, Apple, DuckDuckGo, ChatGPT search, Claude,
