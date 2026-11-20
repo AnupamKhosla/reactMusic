@@ -265,11 +265,28 @@ against the previous commit's code, `tmp/compare-pages.mjs`, and the page frame 
   fresh copy) with the list and bot-check changes: first request on a new copy, old 30/20/19/36/35 ms, new
   28/20/17/28/16 ms. Cloudflare's readings vary ~2× for the same work, so this shows a trend, not an exact saving.
 
-What a visitor waits for when the directory is slow or down. A page in Cloudflare's cache is sent at once (it may be
-up to an hour old while a fresh copy is built in the background). A page not in the cache waits for the directory:
-normally under a second; a station that doesn't exist gets the 404 page as soon as the directory says so; if no
-mirror answers, the "try again" page (503, Retry-After 60, not cached) comes after ~6.5 s at most. Pages opened inside
-the site load in the browser and show the same "try again" page after 12 s (PAGE_TIMEOUT_MS in nav.ts).
+Lists saved at deploy time (21 Nov 2026). Measured on Cloudflare (`tmp/probe-compare3.mjs`, the site's code against
+the same code with the three lists answered empty): station pages on a new copy's first request 16/33/32 ms with the
+lists, 15/11/11 ms without; later requests 5–14 ms with, 4–8 ms without. So `npm run deploy` now first runs
+`scripts/fetch-lists.ts`, which saves the directory's country, language and genre lists to `data/lists.json` (in git;
+if the directory doesn't answer, the saved copy is kept), and the Worker works the lists out completely at start-up
+(`preloadLists` in radio.ts), which isn't billed. Requests never fetch or process the lists. Pages built this way
+were byte-identical to pages built from fetched lists (`PRELOAD=1 node tmp/compare-pages.mjs`). The trade-off: the
+station counts on /countries, /genres, /languages and in the sitemap are as of the last deploy, and a genre or
+language that newly passes the thresholds appears after the next deploy. The browser still fetches the lists live
+for pages opened inside the site.
+
+What a visitor waits for when the directory is slow or down (owner, 21 Nov 2026: "if api doesnt answer good in 1
+sec then send front end webapp"). A page in Cloudflare's cache is sent at once (it may be up to an hour old while a
+fresh copy is built in the background). A page not in the cache gets 1 s (SHELL_AFTER_MS in src/worker/index.ts):
+if it isn't built by then, the visitor gets the site's frame with a loading skeleton (`"rendered": "shell"`, not
+cached, header X-Page-Shell: 1) and the browser builds the page itself from the directory, as on plain hosting; it
+shows "try again" if that takes over 8 s (PAGE_TIMEOUT_MS in nav.ts). The Worker keeps building the page after
+sending the shell and caches it for the next visitor. Crawlers (crawlerName) always wait for the finished page,
+since they read it for search results. Tested on Cloudflare with a throwaway Worker that delays every directory
+call (`tmp/cfprobe/slow/`): visitor with a 2 s directory → shell after 1.2 s; Googlebot → full page; normal speed →
+full page. Station pages also ask for the lists and the country's popular stations at the same time as the station
+itself, instead of one after another.
 
 Cloudflare WAF custom rules on the zone (Free plan, 4 of 5; 1–2 added 18 Nov 2026 with the owner's yes, 3–4 on 20 Nov
 when the owner asked to keep only bots that bring visitors: Google, Bing, Apple, DuckDuckGo, ChatGPT search, Claude,

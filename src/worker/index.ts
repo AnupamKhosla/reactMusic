@@ -4,9 +4,11 @@
 // visits cost no work at all. No framework.
 import manifest from "../../dist/client/.vite/manifest.json";
 import { type Assets, documentHtml } from "../shared/layout.ts";
-import { configureDirectory, DirectoryUnavailable } from "../shared/radio.ts";
+import savedLists from "../../data/lists.json";
+import { configureDirectory, DirectoryUnavailable, preloadLists, type RawLists } from "../shared/radio.ts";
 import { errorPage, resolve, type Resolved } from "../shared/router.ts";
 import { NO_STORE } from "../shared/seo.ts";
+import { pageSkeleton } from "../shared/ui.ts";
 import { crawlerName, recordBatch, recordCrawl } from "./analytics.ts";
 import { dashboard } from "./dashboard.ts";
 import { robotsTxt, sitemapFile, sitemapXml } from "./sitemap.ts";
@@ -15,6 +17,9 @@ import { robotsTxt, sitemapFile, sitemapXml } from "./sitemap.ts";
 configureDirectory({
   extras: (cacheTtl) => ({ headers: { "User-Agent": "LiveRadio/3 (+https://liveradio.space)" }, cf: { cacheTtl, cacheEverything: true } }) as RequestInit,
 });
+// The country, language and genre lists as saved at deploy time (scripts/fetch-lists.ts), fully worked out here at
+// start-up, which isn't billed to requests. Pages then never fetch or process the lists.
+preloadLists(savedLists as unknown as RawLists);
 
 // ---- The browser script and stylesheet the build made (their names carry a content hash) -----------------------
 
@@ -81,10 +86,17 @@ async function keep(cache: Cache, key: Request, response: Response): Promise<voi
  * it is older than its s-maxage, the Worker builds it again after answering (ctx.waitUntil) and the next visitor gets
  * the fresh copy. A failed rebuild (the directory down) keeps the old copy until its stale time runs out.
  */
-async function cached(request: Request, env: Env, ctx: ExecutionContext, make: () => Promise<Response>): Promise<Response> {
+async function cached(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  make: () => Promise<Response>,
+  /** For visitors (not crawlers): if the page isn't ready this soon, send this instead and let the browser build it. */
+  fallback?: { afterMs: number; response: () => Response },
+): Promise<Response> {
   const cache = edgeCache();
   // Not with `npm run dev` on the Mac: every reload should show the code just changed.
-  if (!cache || request.method !== "GET" || (env as { LOCAL_DEV?: string }).LOCAL_DEV === "1") return make();
+  if (!cache || request.method !== "GET" || (env as { LOCAL_DEV?: string }).LOCAL_DEV === "1") return inTime(ctx, make, fallback, null);
   const url = new URL(request.url);
   const key = cacheKey(url, String(request.cf?.country ?? ""), env);
   const hit = await cache.match(key);
@@ -108,9 +120,52 @@ async function cached(request: Request, env: Env, ctx: ExecutionContext, make: (
     }
     return response;
   }
-  const response = await make();
-  ctx.waitUntil(keep(cache, key, response.clone()).catch(() => {}));
-  return response;
+  return inTime(ctx, make, fallback, (response) => keep(cache, key, response));
+}
+
+/** Builds a response; with a fallback, sends that instead if building takes too long, and stores the result either way. */
+async function inTime(
+  ctx: ExecutionContext,
+  make: () => Promise<Response>,
+  fallback: { afterMs: number; response: () => Response } | undefined,
+  store: ((response: Response) => Promise<void>) | null,
+): Promise<Response> {
+  const keepLater = (response: Response) => {
+    if (store) ctx.waitUntil(store(response).catch(() => {}));
+  };
+  if (!fallback) {
+    const response = await make();
+    if (store) keepLater(response.clone());
+    return response;
+  }
+  // The page keeps building after the shell is sent, and is cached for the next visitor.
+  const building = make();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), fallback.afterMs)));
+  const ready = await Promise.race([building, late]);
+  if (timer !== undefined) clearTimeout(timer);
+  if (!ready) {
+    ctx.waitUntil(building.then((response) => (store ? store(response) : undefined)).catch(() => {}));
+    return fallback.response();
+  }
+  if (store) keepLater(ready.clone());
+  return ready;
+}
+
+/** How long a visitor's page may wait for the directory before the browser takes over (owner, 21 Nov 2026). */
+const SHELL_AFTER_MS = 1000;
+const SKELETON = pageSkeleton(); // built at start-up
+
+/** The site's frame with a loading skeleton; the browser script builds the page itself (src/client/nav.ts). */
+function shellResponse(url: URL): Response {
+  const body = documentHtml({
+    seo: { title: "LiveRadio: live radio from every country", path: url.pathname, brand: false },
+    body: SKELETON,
+    pathname: url.pathname,
+    assets: ASSETS,
+    state: { rendered: "shell", stations: [] },
+  });
+  return htmlResponse(body, 200, NO_STORE, { "X-Page-Shell": "1" });
 }
 
 // ---- Pages ---------------------------------------------------------------------------------------------
@@ -238,7 +293,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   }
 
   if (bot) ctx.waitUntil(recordCrawl(env.DB, bot).catch(() => {}));
-  return cached(request, env, ctx, () => page(request, url));
+  // Crawlers wait for the finished page (they read it for search results); visitors get the shell after 1 s.
+  return cached(request, env, ctx, () => page(request, url), bot ? undefined : { afterMs: SHELL_AFTER_MS, response: () => shellResponse(url) });
 }
 
 export default {

@@ -315,33 +315,61 @@ function lazyLabel(name: string, slug: string, count: number): Genre & Language 
   };
 }
 
-export async function getCountries(): Promise<Country[]> {
-  return remember("countries", 3600, async () => {
-    const raw = await api<{ name: string; iso_3166_1: string; stationcount: number }[]>(
-      "/json/countries?hidebroken=true",
-      86400,
-    );
-    const byCode = new Map<string, Country>();
-    for (const c of raw) {
-      const code = (c.iso_3166_1 || "").toUpperCase();
-      if (!/^[A-Z]{2}$/.test(code) || c.stationcount < 1) continue;
-      const existing = byCode.get(code);
-      if (existing) {
-        existing.count += c.stationcount;
-        continue;
-      }
-      byCode.set(code, lazyCountry(code, c.name, c.stationcount));
+// The directory's addresses for the three lists (also used by scripts/fetch-lists.ts to save a copy at build time).
+export const LIST_PATHS = {
+  countries: "/json/countries?hidebroken=true",
+  languages: "/json/languages?hidebroken=true&order=stationcount&reverse=true",
+  tags: "/json/tags?hidebroken=true&order=stationcount&reverse=true&limit=600",
+} as const;
+
+type RawCountry = { name: string; iso_3166_1: string; stationcount: number };
+type RawLanguage = { name: string; iso_639: string | null; stationcount: number };
+type RawTag = { name: string; stationcount: number };
+export type RawLists = { countries: RawCountry[]; languages: RawLanguage[]; tags: RawTag[] };
+
+// Lists given at start-up (the Worker's copy saved at build time). Requests then do no list work at all: measured on
+// Cloudflare 21 Nov 2026, fetching and reading the three lists was most of a new copy's first request.
+let preloaded: { countries: Country[]; languages: Language[]; genres: Genre[] } | null = null;
+
+/** Takes the three lists as saved data and does all their work now (names, addresses, labels included). */
+export function preloadLists(raw: RawLists) {
+  const countries = countriesFrom(raw.countries);
+  const languages = languagesFrom(raw.languages);
+  const genres = genresFrom(raw.tags);
+  // The names, addresses and labels are worked out lazily; asking for each one here does that work at start-up.
+  for (const c of countries) void (c.name, c.slug);
+  for (const l of languages) void l.label;
+  for (const g of genres) void g.label;
+  preloaded = { countries, languages, genres };
+}
+
+function countriesFrom(raw: RawCountry[]): Country[] {
+  const byCode = new Map<string, Country>();
+  for (const c of raw) {
+    const code = (c.iso_3166_1 || "").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code) || c.stationcount < 1) continue;
+    const existing = byCode.get(code);
+    if (existing) {
+      existing.count += c.stationcount;
+      continue;
     }
-    return [...byCode.values()].sort((a, b) => b.count - a.count);
-  });
+    byCode.set(code, lazyCountry(code, c.name, c.stationcount));
+  }
+  return [...byCode.values()].sort((a, b) => b.count - a.count);
+}
+
+export async function getCountries(): Promise<Country[]> {
+  if (preloaded) return preloaded.countries;
+  return remember("countries", 3600, async () => countriesFrom(await api<RawCountry[]>(LIST_PATHS.countries, 86400)));
 }
 
 export async function getLanguages(): Promise<Language[]> {
-  return remember("languages", 3600, async () => {
-    const raw = await api<{ name: string; iso_639: string | null; stationcount: number }[]>(
-      "/json/languages?hidebroken=true&order=stationcount&reverse=true",
-      86400,
-    );
+  if (preloaded) return preloaded.languages;
+  return remember("languages", 3600, async () => languagesFrom(await api<RawLanguage[]>(LIST_PATHS.languages, 86400)));
+}
+
+function languagesFrom(raw: RawLanguage[]): Language[] {
+  {
     const out: Language[] = [];
     const seen = new Set<string>();
     for (const l of raw) {
@@ -355,17 +383,18 @@ export async function getLanguages(): Promise<Language[]> {
       out.push(lazyLabel(name, slug, l.stationcount));
     }
     return out;
-  });
+  }
 }
 
 const NOISE_TAGS = /^(radio|fm|am|music|online|internet|live|stereo|webradio|web radio)$/;
 
 export async function getGenres(): Promise<Genre[]> {
-  return remember("genres", 3600, async () => {
-    const raw = await api<{ name: string; stationcount: number }[]>(
-      "/json/tags?hidebroken=true&order=stationcount&reverse=true&limit=600",
-      86400,
-    );
+  if (preloaded) return preloaded.genres;
+  return remember("genres", 3600, async () => genresFrom(await api<RawTag[]>(LIST_PATHS.tags, 86400)));
+}
+
+function genresFrom(raw: RawTag[]): Genre[] {
+  {
     const out: Genre[] = [];
     const seen = new Set<string>();
     for (const t of raw) {
@@ -379,7 +408,7 @@ export async function getGenres(): Promise<Genre[]> {
       out.push(lazyLabel(name, slug, t.stationcount));
     }
     return out;
-  });
+  }
 }
 
 export async function countryBySlug(slug: string): Promise<Country | null> {

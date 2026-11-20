@@ -21,13 +21,19 @@ export const stationPage = definePage({
   async load(ctx) {
     const id = stationIdFromSlug(ctx.params.slug);
     if (!id) throw new NotFound();
+    // The lists don't depend on the station: ask for them at the same time (usually already in memory).
+    const lists = Promise.all([getCountries(), getGenres(), getLanguages()]);
+    lists.catch(() => {}); // awaited below; this only stops an "unhandled" warning when the station is missing
     const station = await stationById(id);
     if (!station) throw new NotFound();
     // Old or misspelt names in the address go to the station's one address.
     const canonical = paths.station(station);
     if (`/station/${ctx.params.slug}` !== canonical) return new Redirect(canonical);
 
-    const [countries, genres, languages] = await Promise.all([getCountries(), getGenres(), getLanguages()]);
+    const none = Promise.resolve([] as Station[]);
+    // The country's popular stations don't need the lists either.
+    const byCountry = station.countrycode ? searchStations({ countrycode: station.countrycode, limit: 13 }).catch(() => []) : none;
+    const [countries, genres, languages] = await lists;
     const country = countries.find((c) => c.code === station.countrycode) ?? null;
     const knownGenres = new Map(genres.map((g) => [g.name, g]));
     const knownLanguages = new Map(languages.map((l) => [l.name, l]));
@@ -35,10 +41,9 @@ export const stationPage = definePage({
     // Similar stations: same genre in the same country first, then the country's most popular. A failed list
     // only leaves this part out; the station itself still shows.
     const tag = station.tags.find((t) => knownGenres.has(t));
-    const none = Promise.resolve([] as Station[]);
     const pools = await Promise.all([
       tag && station.countrycode ? searchStations({ countrycode: station.countrycode, tag, limit: 13 }).catch(() => []) : none,
-      station.countrycode ? searchStations({ countrycode: station.countrycode, limit: 13 }).catch(() => []) : none,
+      byCountry,
       tag ? searchStations({ tag, limit: 13 }).catch(() => []) : none,
     ]);
     const seen = new Set([station.id]);

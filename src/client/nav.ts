@@ -14,7 +14,8 @@ import { morph } from "./morph.ts";
 import { rememberStations, syncPage } from "./sync.ts";
 
 /** How long a page may take before it counts as "the station list is busy". */
-const PAGE_TIMEOUT_MS = 12_000;
+// The directory call itself gives up after 8 s (radio.ts); the page shows "try again" by then at the latest.
+const PAGE_TIMEOUT_MS = 8_000;
 /** The thin loading bar appears only if a page takes longer than this (most take 50–300 ms). */
 const PROGRESS_DELAY_MS = 150;
 /** On a host without a Worker, the first page shows a skeleton only if building it takes longer than this. */
