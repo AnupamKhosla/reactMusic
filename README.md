@@ -288,6 +288,47 @@ call (`tmp/cfprobe/slow/`): visitor with a 2 s directory → shell after 1.2 s; 
 full page. Station pages also ask for the lists and the country's popular stations at the same time as the station
 itself, instead of one after another.
 
+Where every page type stands, and where its CPU goes (21 Nov 2026, code of commit e8df6bc). Measured on Cloudflare
+with throwaway workers.dev Workers (deleted afterwards; `tmp/probe-pages.mjs`, `tmp/probe-ab.mjs`): each deploy makes
+new copies, then 3 uncached pages of one type are asked for; CPU from `wrangler tail`, in whole ms.
+
+| Page | first request on a new copy | later requests |
+| --- | --- | --- |
+| robots.txt | 0, 0 | 0 |
+| about | 6, 2, 3, 1, 2, 2, 3 | 0–3 |
+| /countries, /genres, /languages | 4–7 | 1–3 |
+| genre | 9, 8 | 4–6 |
+| country | 8, 12 | 5–6 |
+| language | 12, 10 | 5–7 |
+| search | 10, 15, 16 | 3–6 |
+| home | 15, 15, 9, 9, 15, 7 | 2–6 |
+| station | 12, 16, 15, 13, 10, 18 | 5–9 |
+
+So only a copy's first request goes over 10 ms, on station, home, search and language pages. robots.txt at 0 ms on a
+first request means Cloudflare adds no fixed cost for a new copy and the request checks (address, scanner patterns,
+bot check) cost nothing measurable; the extra is the site's own code running for the first time. From India the
+directory often takes over 1 s for a station page, so most station test requests got the loading page.
+
+Same-time comparisons on Cloudflare (3 rounds, variants deployed in turn to one Worker), medians:
+- Warming the page code up at start-up (every page type's template and the page frame run once in top-level code with
+  real data cut to 3 items, `tmp/cfprobe/warm2/`): station first 13 → 14 ms, home 9 → 7, about 2 → 2; later requests
+  no better. No gain, as on 20 Nov, so not done. (A Response can't be made at start-up: "Disallowed operation called
+  within global scope"; the templates and frame did run, checked with `wrangler dev`.)
+- Without the edge cache (LOCAL_DEV=1 skips cache.match / cache.put): station first 13 → 10 ms, later 6 → 3; home
+  and about no clear change. So the cache calls cost up to ~3 ms on a station page, but they are what make a repeat
+  visit cost ~1 ms, so they stay.
+
+Where a page's CPU goes, part by part: Cloudflare can't show it (a Worker's clock doesn't move while its code runs),
+so the split is from the Mac (`tmp/page-parts.mjs`: the exact Worker bundle in fresh Node processes, recorded
+directory answers, V8's sampling profiler; median of 5; Node's own URL/Request/Response code left out, since
+Cloudflare has those built in). Station page, first request, ~2.6 ms of the site's own code on the Mac: building the
+page's HTML 29%, reading the directory's answers 14%, turning them into stations 13%, page logic (genre and language
+lookups, duplicates, cards) 14%, edge cache key/lookup/store 10%, page frame and page-state JSON 6%, response and
+first-run compiling 14%. On home (161 KB page) the HTML is the biggest part too (1.4 of ~3.4 ms). The next cuts, by
+size: smaller HTML (a station card repeats long lists of style classes: station page 44 KB, country 125 KB, home
+161 KB), and asking the directory for fewer stations (a station page reads 39 to show 12; home reads 36 trending to
+show 12).
+
 Cloudflare WAF custom rules on the zone (Free plan, 4 of 5; 1–2 added 18 Nov 2026 with the owner's yes, 3–4 on 20 Nov
 when the owner asked to keep only bots that bring visitors: Google, Bing, Apple, DuckDuckGo, ChatGPT search, Claude,
 Perplexity, link previews). They run before
