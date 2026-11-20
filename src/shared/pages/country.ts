@@ -1,5 +1,5 @@
 import { html } from "../html.ts";
-import { listHref, mostCommon, parsePage, parseSort } from "../lists.ts";
+import { listHref, lookup, mostCommon, parsePage, parseSort } from "../lists.ts";
 import { formatCount, nameSlug, paths } from "../names.ts";
 import { definePage, NotFound, Redirect } from "../page.ts";
 import { countryBySlug, getGenres, getLanguages } from "../radio.ts";
@@ -16,8 +16,8 @@ export const countryPage = definePage({
       return new Redirect(listHref(paths.country(country.slug), sort, parsePage(ctx.url.searchParams.get("page")) || 1));
     }
     const [list, genres, languages] = await Promise.all([loadStationPage(ctx, { countrycode: country.code }), getGenres(), getLanguages()]);
-    const genreByName = new Map(genres.map((g) => [g.name, g]));
-    const languageByName = new Map(languages.map((l) => [l.name, l]));
+    const genreByName = lookup(genres, "name");
+    const languageByName = lookup(languages, "name");
     const topGenres = mostCommon(list.stations.flatMap((s) => s.tags), 30)
       .map((t) => genreByName.get(t))
       .filter((g) => g !== undefined)

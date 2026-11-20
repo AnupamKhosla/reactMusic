@@ -49,6 +49,22 @@ export function toCard(s: Station): CardStation {
   };
 }
 
+// Lookups by a field (genres by directory name, countries by code), made once per list: the Worker's lists are fixed
+// per deploy and the browser's kept an hour, so pages don't rebuild a 600-entry table on every visit.
+const lookups = new WeakMap<object, Map<PropertyKey, Map<unknown, unknown>>>();
+
+/** The list as a Map from `key`'s value to the item (a later duplicate wins, as with `new Map(entries)`). */
+export function lookup<T, K extends keyof T>(list: T[], key: K): Map<T[K], T> {
+  let byKey = lookups.get(list);
+  if (!byKey) lookups.set(list, (byKey = new Map()));
+  let map = byKey.get(key) as Map<T[K], T> | undefined;
+  if (!map) {
+    map = new Map(list.map((item) => [item[key], item]));
+    byKey.set(key, map as Map<unknown, unknown>);
+  }
+  return map;
+}
+
 /** Counts how often each value appears and returns the most common ones. */
 export function mostCommon(values: string[], limit: number): string[] {
   const counts = new Map<string, number>();

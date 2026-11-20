@@ -74,10 +74,14 @@ export function titleCase(text: string): string {
     .join(" ");
 }
 
-/** Two letters for a station without a logo: "BBC Radio 1" -> "BR". */
+/**
+ * Two letters for a station without a logo: "BBC Radio 1" -> "BR". Plain-English names (most) use a plain pattern:
+ * the Unicode letter pattern gives the same result for them but costs ~275 µs to prepare on its first use (Mac,
+ * tmp/fn-bench.mts, 21 Nov 2026), on every new Worker copy.
+ */
 export function initials(name: string): string {
   const words = name
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(PLAIN_TEXT.test(name) ? /[^A-Za-z0-9\s]/g : /[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2);

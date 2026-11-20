@@ -1,6 +1,6 @@
 import { html, type Part } from "../html.ts";
 import { icon } from "../icons.ts";
-import { toCard } from "../lists.ts";
+import { lookup, toCard } from "../lists.ts";
 import { formatCount, paths, stationIdFromSlug, titleCase } from "../names.ts";
 import { definePage, NotFound, Redirect } from "../page.ts";
 import { getCountries, getGenres, getLanguages, searchStations, stationById } from "../radio.ts";
@@ -35,8 +35,8 @@ export const stationPage = definePage({
     const byCountry = station.countrycode ? searchStations({ countrycode: station.countrycode, limit: 13 }).catch(() => []) : none;
     const [countries, genres, languages] = await lists;
     const country = countries.find((c) => c.code === station.countrycode) ?? null;
-    const knownGenres = new Map(genres.map((g) => [g.name, g]));
-    const knownLanguages = new Map(languages.map((l) => [l.name, l]));
+    const knownGenres = lookup(genres, "name");
+    const knownLanguages = lookup(languages, "name");
 
     // Similar stations: same genre in the same country first, then the country's most popular. A failed list
     // only leaves this part out; the station itself still shows.

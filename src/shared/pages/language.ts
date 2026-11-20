@@ -1,5 +1,5 @@
 import { html } from "../html.ts";
-import { mostCommon } from "../lists.ts";
+import { lookup, mostCommon } from "../lists.ts";
 import { formatCount, paths } from "../names.ts";
 import { definePage, NotFound } from "../page.ts";
 import { getCountries, getGenres, languageBySlug } from "../radio.ts";
@@ -12,8 +12,8 @@ export const languagePage = definePage({
     const language = await languageBySlug(ctx.params.slug);
     if (!language) throw new NotFound();
     const [list, countries, genres] = await Promise.all([loadStationPage(ctx, { language: language.name }), getCountries(), getGenres()]);
-    const byCode = new Map(countries.map((c) => [c.code, c]));
-    const known = new Map(genres.map((g) => [g.name, g]));
+    const byCode = lookup(countries, "code");
+    const known = lookup(genres, "name");
     return {
       language,
       list,

@@ -1,5 +1,5 @@
 import { html } from "../html.ts";
-import { mostCommon } from "../lists.ts";
+import { lookup, mostCommon } from "../lists.ts";
 import { formatCount, paths } from "../names.ts";
 import { definePage, NotFound } from "../page.ts";
 import { genreBySlug, getCountries, getGenres } from "../radio.ts";
@@ -14,8 +14,8 @@ export const genrePage = definePage({
     const [list, countries, genres] = await Promise.all([loadStationPage(ctx, { tag: genre.name }), getCountries(), getGenres()]);
     // A genre nobody uses: a real 404 rather than an empty page for search engines to index.
     if (list.stations.length === 0 && genre.count === 0) throw new NotFound();
-    const byCode = new Map(countries.map((c) => [c.code, c]));
-    const known = new Map(genres.map((g) => [g.name, g]));
+    const byCode = lookup(countries, "code");
+    const known = lookup(genres, "name");
     return {
       genre,
       list,

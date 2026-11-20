@@ -4,6 +4,7 @@
 // visits cost no work at all. No framework.
 import manifest from "../../dist/client/.vite/manifest.json";
 import { type Assets, documentHtml } from "../shared/layout.ts";
+import { initials } from "../shared/names.ts";
 import savedLists from "../../data/lists.json";
 import { configureDirectory, DirectoryUnavailable, preloadLists, type RawLists } from "../shared/radio.ts";
 import { errorPage, resolve, type Resolved } from "../shared/router.ts";
@@ -20,6 +21,12 @@ configureDirectory({
 // The country, language and genre lists as saved at deploy time (scripts/fetch-lists.ts), fully worked out here at
 // start-up, which isn't billed to requests. Pages then never fetch or process the lists.
 preloadLists(savedLists as unknown as RawLists);
+// Two built-in features cost a lot the first time a copy uses them and little after: A-to-Z sorting in English
+// (the /countries, /genres and /languages pages; ~0.8 ms to prepare on the Mac after the country names above) and
+// the Unicode letter pattern for a station without a logo whose name isn't plain English (~0.3 ms). Both are
+// prepared here, at start-up (tmp/fn-bench.mts, 21 Nov 2026).
+"a".localeCompare("b", "en");
+initials("é");
 
 // ---- The browser script and stylesheet the build made (their names carry a content hash) -----------------------
 

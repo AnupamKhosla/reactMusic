@@ -329,6 +329,52 @@ size: smaller HTML (a station card repeats long lists of style classes: station 
 161 KB), and asking the directory for fewer stations (a station page reads 39 to show 12; home reads 36 trending to
 show 12).
 
+Measurement runs take 1–2 minutes at most (owner, 21 Nov 2026: "keep tests like this 1-2 mins long max"): one probe
+round of 2–3 variants, or a 60–90 s `wrangler tail`. More samples only after asking. Whole-ms CPU readings vary about
+2×, so say how sure a short run is instead of making it longer.
+
+Switch-off test on Cloudflare (21 Nov 2026, `tmp/cfprobe/switch/`, stopped after 3 rounds). The site's code is deployed
+to a throwaway Worker with parts turned off by settings: the directory's answers built in (no network, no loading page),
+no edge cache, and no station/home HTML (a one-line body). CPU in ms on a new copy's first request:
+
+| Variant | station | home |
+| --- | --- | --- |
+| everything on (real network) | 9, 8 | 9, 14 |
+| answers built in | 9, 6, 7 | 13, 5, 6, 6 |
+| … and no edge cache | 7, 6 | 8, 8, 7 |
+| … and no HTML (cache on) | 7, 4, 5 | 8, 3, 4, 4 |
+| … no HTML and no cache | 6, 7, 6 | 3, 3, 4, 6 |
+
+Later requests on the same copy: 2–4 ms in every variant. On a station page about 6 ms is left with network, cache and
+HTML all off. That is the remaining code running for the first time in a new copy: reading and shaping the answers,
+page logic, the frame and the response. The HTML costs about 2 ms and the cache 0–1 ms. On home the HTML is the
+biggest part, about 2–3 ms. These roughly match the Mac's shares above (station HTML 29% of ~7 ms ≈ 2 ms; cache 10%
+≈ 0.7 ms). So Mac proportions can be used to rank parts. Absolute Cloudflare ms on a first request are about 3× the
+Mac's.
+
+Cloudflare's cache in front of the Worker ("Workers Cache", from Cloudflare's docs, 21 Nov 2026). The zone's normal
+cache sits behind a Worker: the Worker always runs first. That is why the site has its own cache code (`cached()`
+above). Workers Cache works the other way round. With `"cache": { "enabled": true }` in wrangler.jsonc (needs Wrangler
+4.69+; the project has 4.164), Cloudflare checks the cache before the Worker runs.
+- A hit doesn't run the Worker at all: no CPU, so nothing can go over 10 ms.
+- There are two tiers: each data centre has its own, and all of them share an upper tier. So one build serves every
+  country.
+- Misses for the same address that arrive at the same time run the Worker only once.
+- By default the key holds the deploy version, so each deploy starts with fresh pages.
+
+What switching would take:
+- Page headers move from `s-maxage` to
+  `Cloudflare-CDN-Cache-Control: max-age=600, stale-while-revalidate=3600`. `s-maxage` turns off serve-stale there.
+- The key is path and query only (no host, no country):
+  - the www → bare-domain redirect must say `no-store`, or a cached redirect would loop;
+  - the home page without `?country=`, which shows the visitor's own country, can't be cached that way. It needs
+    `no-store` or a `Vary` on a country header, which is still to test.
+- `cached()` and its cache calls go.
+
+Free plan: no money. But with it on, every request counts toward the 100,000 a day, static files (script, styles,
+fonts, icons) included. Today those are free and not counted. Live traffic on 21 Nov was 1 page request in 10 minutes
+(`wrangler tail`). The site's own cache served 3 of 66 live page requests on 20 Nov (5%).
+
 Cloudflare WAF custom rules on the zone (Free plan, 4 of 5; 1–2 added 18 Nov 2026 with the owner's yes, 3–4 on 20 Nov
 when the owner asked to keep only bots that bring visitors: Google, Bing, Apple, DuckDuckGo, ChatGPT search, Claude,
 Perplexity, link previews). They run before
