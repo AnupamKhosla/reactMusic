@@ -31,10 +31,25 @@ src/styles.css
 - **Errors everywhere:** a directory that doesn't answer gives the "station list is busy" page (503, never
   cached, with Try again); unknown addresses give a real 404; redirects (old v1 addresses, renamed stations) are
   301s on the Worker and `replaceState` in the browser; a page that takes over 12 s counts as busy.
-- **Caching (like Next.js incremental static regeneration):** the Worker keeps each page in Cloudflare's edge
-  cache. A copy younger than its `s-maxage` (10 min for lists, a day for fixed pages) is served as it is; an older
-  one is still served at once, and the Worker rebuilds it in the background for the next visitor
-  (`cached()` in `src/worker/index.ts`). Each deploy starts a fresh cache (the key holds the version).
+- **Caching (like Next.js incremental static regeneration), since 21 Nov 2026 Cloudflare's Workers Cache:**
+  Cloudflare's cache sits in front of the Worker (`"cache"` in wrangler.jsonc). A cached page is answered without
+  running the Worker at all: no CPU. Each data centre has its own cache, and all of them share an upper tier, so one
+  build serves every country.
+  - A copy younger than its edge time (10 min for lists, a day for fixed pages, 5 min for search) is served as it is.
+  - An older one is still served at once for up to an hour (a day for fixed pages), and Cloudflare runs the Worker
+    in the background to rebuild it. If that rebuild fails (the directory down), the old copy stays.
+  - Each deploy starts a fresh cache: the version is part of the key.
+  - Headers: pages state one Cache-Control string (`seo.ts`). The Worker sends browsers `max-age=60` and puts the
+    edge's part in `Cloudflare-CDN-Cache-Control`, which Cloudflare removes before the browser sees it.
+  - The key is the path and query only (no host, country or user agent). So these say `no-store`/`private`: the
+    www redirect, scanner and bot answers, the loading page, and the home page without `?country=` (it opens on the
+    visitor's own country, and only it carries that country in its page state).
+  - Costs:
+    - a visit that gets the loading page leaves nothing cached; the next visit builds the page in time, because the
+      directory's answers are then in Cloudflare's cache;
+    - crawler visits served from the cache aren't counted on the dashboard;
+    - every request (static files included) counts toward the free plan's 100,000 a day.
+  - Check: `node tmp/site-check.mjs https://liveradio.space` (gitignored helper; `cf-cache-status` MISS then HIT).
   Backstop in the browser: a page more than 10 minutes old is rebuilt there in the background and only the parts
   that changed are updated (`morph.ts`); if nothing changed, nothing moves.
 - **Plain hosting without a Worker** (GitHub Pages or any file server): `npm run build:static` writes `dist/static`
@@ -316,7 +331,7 @@ Same-time comparisons on Cloudflare (3 rounds, variants deployed in turn to one 
   within global scope"; the templates and frame did run, checked with `wrangler dev`.)
 - Without the edge cache (LOCAL_DEV=1 skips cache.match / cache.put): station first 13 → 10 ms, later 6 → 3; home
   and about no clear change. So the cache calls cost up to ~3 ms on a station page, but they are what make a repeat
-  visit cost ~1 ms, so they stay.
+  visit cost ~1 ms, so they stayed then (replaced by Workers Cache the same day, below).
 
 Where a page's CPU goes, part by part: Cloudflare can't show it (a Worker's clock doesn't move while its code runs),
 so the split is from the Mac (`tmp/page-parts.mjs`: the exact Worker bundle in fresh Node processes, recorded
@@ -353,7 +368,7 @@ biggest part, about 2–3 ms. These roughly match the Mac's shares above (statio
 Mac's.
 
 Cloudflare's cache in front of the Worker ("Workers Cache", from Cloudflare's docs, 21 Nov 2026). The zone's normal
-cache sits behind a Worker: the Worker always runs first. That is why the site has its own cache code (`cached()`
+cache sits behind a Worker: the Worker always runs first. That is why the site had its own cache code (`cached()`
 above). Workers Cache works the other way round. With `"cache": { "enabled": true }` in wrangler.jsonc (needs Wrangler
 4.69+; the project has 4.164), Cloudflare checks the cache before the Worker runs.
 - A hit doesn't run the Worker at all: no CPU, so nothing can go over 10 ms.
@@ -362,18 +377,12 @@ above). Workers Cache works the other way round. With `"cache": { "enabled": tru
 - Misses for the same address that arrive at the same time run the Worker only once.
 - By default the key holds the deploy version, so each deploy starts with fresh pages.
 
-What switching would take:
-- Page headers move from `s-maxage` to
-  `Cloudflare-CDN-Cache-Control: max-age=600, stale-while-revalidate=3600`. `s-maxage` turns off serve-stale there.
-- The key is path and query only (no host, no country):
-  - the www → bare-domain redirect must say `no-store`, or a cached redirect would loop;
-  - the home page without `?country=`, which shows the visitor's own country, can't be cached that way. It needs
-    `no-store` or a `Vary` on a country header, which is still to test.
-- `cached()` and its cache calls go.
-
-Free plan: no money. But with it on, every request counts toward the 100,000 a day, static files (script, styles,
-fonts, icons) included. Today those are free and not counted. Live traffic on 21 Nov was 1 page request in 10 minutes
-(`wrangler tail`). The site's own cache served 3 of 66 live page requests on 20 Nov (5%).
+Switched on 21 Nov 2026 with the owner's go-ahead (see "Caching" at the top). The site's own cache code (`cached()`,
+Cache API) is gone. Live check right after: a repeat request is a HIT in ~60 ms, against 800–950 ms for a build.
+Free plan: no money. But every request now counts toward the 100,000 a day, static files (script, styles, fonts,
+icons) included; before, those were free and not counted. Live traffic on 21 Nov was 1 page request in 10 minutes
+(`wrangler tail`). The old cache served 3 of 66 live page requests on 20 Nov (5%).
+Still to try: caching the home page per country with `Vary` on a country header, if Cloudflare supports that here.
 
 Cloudflare WAF custom rules on the zone (Free plan, 4 of 5; 1–2 added 18 Nov 2026 with the owner's yes, 3–4 on 20 Nov
 when the owner asked to keep only bots that bring visitors: Google, Bing, Apple, DuckDuckGo, ChatGPT search, Claude,

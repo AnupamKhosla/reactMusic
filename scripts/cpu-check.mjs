@@ -146,7 +146,7 @@ for (let round = 1; round <= rounds; round++) {
     const t0 = performance.now();
     const res = await fetch(u, { headers: { "User-Agent": UA }, redirect: "manual" });
     await res.arrayBuffer();
-    mine.push({ tag, path: p, round, status: res.status, edge: res.headers.get("x-edge-cache") ?? "BUILT", ms: Math.round(performance.now() - t0) });
+    mine.push({ tag, path: p, round, status: res.status, edge: res.headers.get("cf-cache-status") ?? "BUILT", ms: Math.round(performance.now() - t0) });
     if (gap) await new Promise((r) => setTimeout(r, gap));
   }
 }

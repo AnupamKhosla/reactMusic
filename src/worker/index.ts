@@ -53,110 +53,51 @@ function plain(status: number, text = status === 404 ? "Not found" : "Forbidden"
   return new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": cache, "X-Robots-Tag": "noindex" } });
 }
 
-// ---- The edge cache ---------------------------------------------------------------------------------------
+// ---- Caching ------------------------------------------------------------------------------------------------
 
-// Ad and campaign tags don't change the page: one cached copy serves them all.
-const IGNORED_PARAMS = /^(utm_[a-z]+|fbclid|gclid|msclkid|ref)$/;
-
-function cacheKey(url: URL, country: string, env: Env): Request {
-  const key = new URL(url);
-  for (const name of [...key.searchParams.keys()]) if (IGNORED_PARAMS.test(name)) key.searchParams.delete(name);
-  // Each deploy starts with fresh pages (its scripts have new names; old pages would point at files that are gone).
-  key.searchParams.set("__build", `${env.CF_VERSION_METADATA?.id ?? "local"}-${entry?.file}`);
-  // Without ?country= the home page lists the visitor's own country's stations: one cached copy per country.
-  if (url.pathname === "/" && !key.searchParams.has("country")) key.searchParams.set("__cc", country);
-  key.searchParams.sort();
-  return new Request(key.toString(), { method: "GET" });
-}
-
-const edgeCache = () => (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
-
-/** Addresses being rebuilt in the background right now (one rebuild at a time per address). */
-const refreshing = new Set<string>();
-
-/** Keeps a response in the edge cache: fresh for s-maxage, then served stale for up to stale-while-revalidate more. */
-async function keep(cache: Cache, key: Request, response: Response): Promise<void> {
-  const control = response.headers.get("Cache-Control") || "";
-  const fresh = Number(/s-maxage=(\d+)/.exec(control)?.[1] ?? 0);
-  if (response.status !== 200 || !fresh || response.headers.has("Set-Cookie")) return;
-  const stale = Number(/stale-while-revalidate=(\d+)/.exec(control)?.[1] ?? 0);
-  const stored = new Response(response.body, response);
-  // The cache's own lifetime covers the stale period too; visitors still get the page's real Cache-Control.
-  stored.headers.set("X-Page-Cache-Control", control);
-  stored.headers.set("X-Built-At", String(Date.now()));
-  stored.headers.set("Cache-Control", `public, s-maxage=${fresh + stale}`);
-  await cache.put(key, stored);
-}
-
-/**
- * The edge cache, the way Next.js does incremental static regeneration: a cached page is always served at once; when
- * it is older than its s-maxage, the Worker builds it again after answering (ctx.waitUntil) and the next visitor gets
- * the fresh copy. A failed rebuild (the directory down) keeps the old copy until its stale time runs out.
- */
-async function cached(
-  request: Request,
-  env: Env,
-  ctx: ExecutionContext,
-  make: () => Promise<Response>,
-  /** For visitors (not crawlers): if the page isn't ready this soon, send this instead and let the browser build it. */
-  fallback?: { afterMs: number; response: () => Response },
-): Promise<Response> {
-  const cache = edgeCache();
-  // Not with `npm run dev` on the Mac: every reload should show the code just changed.
-  if (!cache || request.method !== "GET" || (env as { LOCAL_DEV?: string }).LOCAL_DEV === "1") return inTime(ctx, make, fallback, null);
-  const url = new URL(request.url);
-  const key = cacheKey(url, String(request.cf?.country ?? ""), env);
-  const hit = await cache.match(key);
-  if (hit) {
-    const control = hit.headers.get("X-Page-Cache-Control") || "";
-    const fresh = Number(/s-maxage=(\d+)/.exec(control)?.[1] ?? 0);
-    const age = (Date.now() - Number(hit.headers.get("X-Built-At") || 0)) / 1000;
-    const response = new Response(hit.body, hit);
-    response.headers.set("Cache-Control", control);
-    response.headers.delete("X-Page-Cache-Control");
-    response.headers.delete("X-Built-At");
-    response.headers.set("X-Edge-Cache", age > fresh ? "STALE" : "HIT");
-    if (age > fresh && !refreshing.has(key.url)) {
-      refreshing.add(key.url);
-      ctx.waitUntil(
-        make()
-          .then((next) => keep(cache, key, next))
-          .catch((error) => console.error("background rebuild failed", key.url, String(error)))
-          .finally(() => refreshing.delete(key.url)),
-      );
-    }
-    return response;
+// Cloudflare's cache sits in front of this Worker (Workers Cache, "cache" in wrangler.jsonc): a cached page is
+// answered without running the Worker at all, from the visitor's data centre or a shared upper tier, so one build
+// serves every country. Each deploy starts with fresh pages (the version is part of the cache key). The key is the
+// path and query only (not the host, the visitor's country or user agent): anything that depends on those says
+// no-store or private.
+// Pages state their caching as one Cache-Control string (seo.ts: browsers 60 s, then the edge's s-maxage and
+// stale-while-revalidate). Workers Cache ignores stale-while-revalidate next to s-maxage, so the edge's part goes in
+// Cloudflare-CDN-Cache-Control, which Cloudflare reads and removes before the browser sees it. Without s-maxage the
+// edge also keeps serving the old copy when a rebuild fails (the directory down).
+const cacheHeaderSets = new Map<string, Record<string, string>>();
+function cacheHeaders(control: string): Record<string, string> {
+  let headers = cacheHeaderSets.get(control);
+  if (!headers) {
+    const edge = /\bs-maxage=(\d+)/.exec(control)?.[1];
+    const stale = /\bstale-while-revalidate=(\d+)/.exec(control)?.[1];
+    headers = edge
+      ? {
+          "Cache-Control": control.replace(/,\s*(s-maxage|stale-while-revalidate)=\d+/g, ""),
+          "Cloudflare-CDN-Cache-Control": `max-age=${edge}${stale ? `, stale-while-revalidate=${stale}` : ""}`,
+        }
+      : { "Cache-Control": control };
+    cacheHeaderSets.set(control, headers);
   }
-  return inTime(ctx, make, fallback, (response) => keep(cache, key, response));
+  return headers;
 }
 
-/** Builds a response; with a fallback, sends that instead if building takes too long, and stores the result either way. */
+/** Builds a response; with a fallback, sends that instead if building takes too long. */
 async function inTime(
   ctx: ExecutionContext,
   make: () => Promise<Response>,
   fallback: { afterMs: number; response: () => Response } | undefined,
-  store: ((response: Response) => Promise<void>) | null,
 ): Promise<Response> {
-  const keepLater = (response: Response) => {
-    if (store) ctx.waitUntil(store(response).catch(() => {}));
-  };
-  if (!fallback) {
-    const response = await make();
-    if (store) keepLater(response.clone());
-    return response;
-  }
-  // The page keeps building after the shell is sent, and is cached for the next visitor.
+  if (!fallback) return make();
   const building = make();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), fallback.afterMs)));
   const ready = await Promise.race([building, late]);
   if (timer !== undefined) clearTimeout(timer);
-  if (!ready) {
-    ctx.waitUntil(building.then((response) => (store ? store(response) : undefined)).catch(() => {}));
-    return fallback.response();
-  }
-  if (store) keepLater(ready.clone());
-  return ready;
+  if (ready) return ready;
+  // The directory calls still finish, so their answers land in Cloudflare's cache (cacheTtl above) and the next
+  // visitor's page builds in time and is kept at the edge.
+  ctx.waitUntil(building.then(() => undefined).catch(() => {}));
+  return fallback.response();
 }
 
 /** How long a visitor's page may wait for the directory before the browser takes over (owner, 21 Nov 2026). */
@@ -182,7 +123,7 @@ function htmlResponse(body: string, status: number, cache: string, extra: Record
     status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": cache,
+      ...cacheHeaders(cache),
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
       ...extra,
@@ -190,27 +131,35 @@ function htmlResponse(body: string, status: number, cache: string, extra: Record
   });
 }
 
-function pageResponse(resolved: Extract<Resolved, { type: "page" }>, url: URL, country: string): Response {
+/** With `forVisitor` (the page depends on the visitor's country) the page carries that country and isn't kept at the edge. */
+function pageResponse(resolved: Extract<Resolved, { type: "page" }>, url: URL, country: string, forVisitor = false): Response {
   const body = documentHtml({
     seo: resolved.seo,
     body: resolved.body,
     pathname: url.pathname,
     assets: ASSETS,
-    state: { rendered: "server", builtAt: Date.now(), stations: resolved.stations, cc: country || undefined, track: resolved.track, error: resolved.error },
+    state: { rendered: "server", builtAt: Date.now(), stations: resolved.stations, cc: (forVisitor && country) || undefined, track: resolved.track, error: resolved.error },
   });
   const extra: Record<string, string> = {};
   if (resolved.seo.noindex) extra["X-Robots-Tag"] = "noindex";
   if (resolved.error === "unavailable") extra["Retry-After"] = "60";
-  return htmlResponse(body, resolved.status, resolved.error ? NO_STORE : resolved.cache, extra);
+  return htmlResponse(body, resolved.status, resolved.error ? NO_STORE : forVisitor ? VISITOR_CACHE : resolved.cache, extra);
 }
+
+/** For the home page tuned to the visitor's own country: the browser may keep it a minute, the edge never. */
+const VISITOR_CACHE = "private, max-age=60";
 
 async function page(request: Request, url: URL): Promise<Response> {
   const country = String(request.cf?.country ?? "");
   const resolved = await resolve(url, country);
   if (resolved.type === "redirect") {
-    return new Response(null, { status: resolved.status, headers: { Location: resolved.to, "Cache-Control": "public, max-age=3600, s-maxage=86400" } });
+    return new Response(null, { status: resolved.status, headers: { Location: resolved.to, ...cacheHeaders("public, max-age=3600, s-maxage=86400") } });
   }
-  return pageResponse(resolved, url, country);
+  // The edge keeps one copy per address, for everyone. The home page without ?country= opens on the visitor's own
+  // country, so it is made for this visitor alone, and only it tells the browser that country (the dial uses it
+  // later; on other pages the browser remembers it or guesses from its language, src/client/main.ts).
+  const forVisitor = url.pathname === "/" && !url.searchParams.get("country");
+  return pageResponse(resolved, url, country, forVisitor);
 }
 
 async function dashboardResponse(request: Request, url: URL, env: Env): Promise<Response> {
@@ -266,11 +215,14 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   if (url.hostname.startsWith("www.")) {
     url.hostname = url.hostname.slice(4);
-    return Response.redirect(url.toString(), 301);
+    // Never kept at the edge: its cache key has no host, so a kept redirect would also answer liveradio.space (a loop).
+    return new Response(null, { status: 301, headers: { Location: url.toString(), "Cache-Control": NO_STORE } });
   }
 
+  // Answers that depend on the user agent are never kept at the edge (its key is the address alone): a kept 403 would
+  // turn every visitor away from that page.
   const ua = request.headers.get("User-Agent") || "";
-  if (SCANNERS.test(ua)) return plain(403);
+  if (SCANNERS.test(ua)) return plain(403, "Forbidden", NO_STORE);
   if (PROBE.test(url.pathname)) return plain(404);
 
   if (url.pathname === "/api/collect") return collect(request, env);
@@ -280,7 +232,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   if (url.pathname === "/dashboard" || url.pathname.startsWith("/dashboard/")) {
     // The visitor dashboard is for the owner only: crawlers, scripts without a browser name and anything else that
     // calls itself a bot are told it doesn't exist (robots.txt doesn't name it, so it isn't advertised either).
-    if (bot || !/^Mozilla\//.test(ua)) return plain(404);
+    if (bot || !/^Mozilla\//.test(ua)) return plain(404, "Not found", NO_STORE);
     return dashboardResponse(request, url, env);
   }
 
@@ -289,19 +241,18 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   if (url.pathname === "/robots.txt") return robotsTxt();
   if (url.pathname === "/sitemap.xml") return sitemapXml();
   if (url.pathname.startsWith("/sitemaps/")) {
-    return cached(request, env, ctx, async () => {
-      try {
-        return (await sitemapFile(url.pathname.slice("/sitemaps/".length))) ?? plain(404, "Not found", NO_STORE);
-      } catch (error) {
-        if (error instanceof DirectoryUnavailable) return plain(503, "The station directory is not answering", NO_STORE);
-        throw error;
-      }
-    });
+    try {
+      return (await sitemapFile(url.pathname.slice("/sitemaps/".length))) ?? plain(404, "Not found", NO_STORE);
+    } catch (error) {
+      if (error instanceof DirectoryUnavailable) return plain(503, "The station directory is not answering", NO_STORE);
+      throw error;
+    }
   }
 
+  // Counted only when the Worker runs: a crawler served from the edge cache isn't counted.
   if (bot) ctx.waitUntil(recordCrawl(env.DB, bot).catch(() => {}));
   // Crawlers wait for the finished page (they read it for search results); visitors get the shell after 1 s.
-  return cached(request, env, ctx, () => page(request, url), bot ? undefined : { afterMs: SHELL_AFTER_MS, response: () => shellResponse(url) });
+  return inTime(ctx, () => page(request, url), bot ? undefined : { afterMs: SHELL_AFTER_MS, response: () => shellResponse(url) });
 }
 
 export default {
