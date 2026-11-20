@@ -1,6 +1,6 @@
 // The frame around every page: header, footer and the player's place. The Worker sends it with each direct
 // visit; the static build (scripts/build-static.mjs) writes it once as the shell for hosts without a Worker.
-import { cx, html, jsonScript, type Html } from "./html.ts";
+import { cx, html, jsonScript, trusted, type Html } from "./html.ts";
 import { icon, iconSprite, logoMark } from "./icons.ts";
 import { headTags, type Seo } from "./seo.ts";
 import type { SavedStation } from "./types.ts";
@@ -77,6 +77,19 @@ function footer(): Html {
 </footer>`;
 }
 
+// The frame is the same on every page except which menu entry is lit, so all its versions are built once when the
+// code loads (a Worker copy's start-up, which is not billed to requests) and each page only joins ready strings.
+const SECTIONS = [null, ...NAV.map((item) => item.to)];
+const HEADERS = new Map<string, string>([["/", header("/").value], ...SECTIONS.map((s) => [String(s), header(s ?? "/x").value] as [string, string])]);
+const FOOTER = footer().value;
+const BODY_TOP = `${iconSprite.value}\n<div id="progress" aria-hidden="true"></div>\n`;
+
+function headerFor(pathname: string): string {
+  if (pathname === "/") return HEADERS.get("/")!;
+  const active = NAV.find((item) => navActive(item.to, pathname));
+  return HEADERS.get(String(active?.to ?? null))!;
+}
+
 export type Assets = { css: string[]; js: string; fonts: string[] };
 
 /** What the browser script needs to take over the page (src/client/main.ts reads it). */
@@ -113,11 +126,9 @@ ${assets.css.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 <script type="module" src="${assets.js}"></script>
 </head>
 <body>
-${iconSprite}
-<div id="progress" aria-hidden="true"></div>
-${header(input.pathname)}
+${trusted(BODY_TOP)}${trusted(headerFor(input.pathname))}
 <main id="main" tabindex="-1" class="focus:outline-none">${input.body}</main>
-${footer()}
+${trusted(FOOTER)}
 <div id="player-root"></div>
 <p id="announcer" class="sr-only" aria-live="polite"></p>
 <script type="application/json" id="lr-state">${jsonScript(input.state)}</script>

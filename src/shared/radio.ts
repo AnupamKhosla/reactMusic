@@ -5,10 +5,13 @@
 import { countryName, nameSlug, slugify, titleCase } from "./names.ts";
 import type { Country, Genre, Language, Station } from "./types.ts";
 
-const FALLBACK_MIRRORS = ["de1.api.radio-browser.info", "de2.api.radio-browser.info"];
-/** How long one mirror may take to answer, and how many are tried before giving up. */
-const MIRROR_TIMEOUT_MS = 5000;
-const MAX_MIRRORS_TRIED = 3;
+/** Mirrors known to work (20 Nov 2026). They are tried first; the directory's server list is looked up only when
+ *  both fail, which saves a call on every new Worker copy and every browser tab. */
+const KNOWN_MIRRORS = ["de1.api.radio-browser.info", "de2.api.radio-browser.info"];
+/** How long one mirror may take to answer, and the most one call may take in all (mirrors plus the server list)
+ *  before the page shows "try again". Visitors never wait longer than this for the directory. */
+const MIRROR_TIMEOUT_MS = 2500;
+const CALL_DEADLINE_MS = 8000;
 
 // Where the code runs decides the extra fetch options: the Worker names itself and uses Cloudflare's cache;
 // browsers can't set a User-Agent without an extra round trip, and have their own HTTP cache.
@@ -19,40 +22,48 @@ export function configureDirectory(options: { extras: FetchExtras }) {
   extras = options.extras;
 }
 
-let mirrors: string[] | null = null;
-let mirrorsAt = 0;
+let known: string[] | null = null;
+let discovered: string[] | null = null;
+let discoveredAt = 0;
 let preferred: string | null = null;
 
-async function discoverMirrors(): Promise<string[]> {
-  if (mirrors && Date.now() - mirrorsAt < 6 * 3600_000) return mirrors;
-  let found: string[] = [];
+// Spread the load across mirrors, as the directory asks.
+function shuffled(list: string[]): string[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// Shuffled on first use: random numbers aren't available while a Worker copy starts.
+function knownMirrors(): string[] {
+  return (known ??= shuffled(KNOWN_MIRRORS));
+}
+
+/** The directory's own list of mirrors, minus the known ones; looked up only after the known ones failed. */
+async function otherMirrors(timeoutMs: number): Promise<string[]> {
+  if (discovered && Date.now() - discoveredAt < 6 * 3600_000) return discovered;
   try {
     const res = await fetch("https://all.api.radio-browser.info/json/servers", {
       ...extras(21600),
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if (res.ok) {
-      const list = (await res.json()) as { name: string }[];
-      found = list.map((s) => s.name).filter((n) => /^[a-z0-9.-]+$/i.test(n));
-    }
+    if (!res.ok) return [];
+    const list = (await res.json()) as { name: string }[];
+    const names = list.map((s) => s.name).filter((n) => /^[a-z0-9.-]+$/i.test(n) && !KNOWN_MIRRORS.includes(n));
+    discovered = shuffled([...new Set(names)]);
+    discoveredAt = Date.now();
+    return discovered;
   } catch {
-    /* use the fallback list */
+    return [];
   }
-  const unique = [...new Set([...found, ...FALLBACK_MIRRORS])];
-  // Spread the load across mirrors, as the directory asks.
-  for (let i = unique.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [unique[i], unique[j]] = [unique[j], unique[i]];
-  }
-  mirrors = unique;
-  mirrorsAt = Date.now();
-  return mirrors;
 }
 
 /** The mirror to tell about a listen (each listener's own click counts in the directory's rankings). */
 export async function browserMirror(): Promise<string> {
-  const list = await discoverMirrors();
-  return preferred ?? list[0] ?? FALLBACK_MIRRORS[0];
+  return preferred ?? knownMirrors()[0];
 }
 
 // A small memory cache (per Worker instance, or per browser tab) for the lists every page needs. Requests already
@@ -80,23 +91,37 @@ export class DirectoryUnavailable extends Error {
 }
 
 async function api<T>(path: string, cacheTtl = 900): Promise<T> {
-  const list = await discoverMirrors();
-  const order = (preferred ? [preferred, ...list.filter((m) => m !== preferred)] : list).slice(0, MAX_MIRRORS_TRIED);
+  const deadline = Date.now() + CALL_DEADLINE_MS;
+  const tried = new Set<string>();
   let lastError: unknown;
-  for (const host of order) {
-    try {
-      const res = await fetch(`https://${host}${path}`, {
-        ...extras(cacheTtl),
-        signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
-      });
-      if (!res.ok) throw new Error(`${host} answered ${res.status}`);
-      const body = (await res.json()) as T;
-      preferred = host;
-      return body;
-    } catch (error) {
-      lastError = error;
-      if (preferred === host) preferred = null;
+  const tryHosts = async (hosts: string[]): Promise<{ body: T } | null> => {
+    for (const host of hosts) {
+      const left = deadline - Date.now();
+      if (left < 300) return null;
+      if (tried.has(host)) continue;
+      tried.add(host);
+      try {
+        const res = await fetch(`https://${host}${path}`, {
+          ...extras(cacheTtl),
+          signal: AbortSignal.timeout(Math.min(MIRROR_TIMEOUT_MS, left)),
+        });
+        if (!res.ok) throw new Error(`${host} answered ${res.status}`);
+        const body = (await res.json()) as T;
+        preferred = host;
+        return { body };
+      } catch (error) {
+        lastError = error;
+        if (preferred === host) preferred = null;
+      }
     }
+    return null;
+  };
+  const first = await tryHosts(preferred ? [preferred, ...knownMirrors()] : knownMirrors());
+  if (first) return first.body;
+  const left = deadline - Date.now();
+  if (left >= 600) {
+    const more = await tryHosts(await otherMirrors(Math.min(1500, left - 300)));
+    if (more) return more.body;
   }
   throw new DirectoryUnavailable(String(lastError ?? "no mirror answered"));
 }
@@ -258,6 +283,38 @@ export function trendingStations(limit = 24) {
   return searchStations({ order: "clicktrend", limit }, 900);
 }
 
+// The three lists hold ~1,400 entries, but a page shows a dozen of them. So a country's English name and address,
+// and a genre's or language's capitalised label, are worked out the first time a page reads them, then kept.
+// Making them for every entry up front was most of a new Worker copy's first page (tmp/node-timing.mjs, 20 Nov 2026).
+
+function lazyCountry(code: string, directoryName: string, count: number): Country {
+  let name: string | undefined;
+  let slug: string | undefined;
+  const nameOf = () => (name ??= countryName(code, directoryName));
+  return {
+    code,
+    count,
+    get name() {
+      return nameOf();
+    },
+    get slug() {
+      return (slug ??= slugify(nameOf()) || code.toLowerCase());
+    },
+  };
+}
+
+function lazyLabel(name: string, slug: string, count: number): Genre & Language {
+  let label: string | undefined;
+  return {
+    name,
+    slug,
+    count,
+    get label() {
+      return (label ??= titleCase(name));
+    },
+  };
+}
+
 export async function getCountries(): Promise<Country[]> {
   return remember("countries", 3600, async () => {
     const raw = await api<{ name: string; iso_3166_1: string; stationcount: number }[]>(
@@ -273,8 +330,7 @@ export async function getCountries(): Promise<Country[]> {
         existing.count += c.stationcount;
         continue;
       }
-      const name = countryName(code, c.name);
-      byCode.set(code, { code, name, slug: slugify(name) || code.toLowerCase(), count: c.stationcount });
+      byCode.set(code, lazyCountry(code, c.name, c.stationcount));
     }
     return [...byCode.values()].sort((a, b) => b.count - a.count);
   });
@@ -289,15 +345,20 @@ export async function getLanguages(): Promise<Language[]> {
     const out: Language[] = [];
     const seen = new Set<string>();
     for (const l of raw) {
+      // The cheap checks first: the address is made only for languages that get a page (250 of ~600).
+      if (l.stationcount < 3) continue;
       const name = (l.name || "").trim().toLowerCase();
+      if (!name) continue;
       const slug = nameSlug(name);
-      if (!name || l.stationcount < 3 || seen.has(slug)) continue;
+      if (seen.has(slug)) continue;
       seen.add(slug);
-      out.push({ name, label: titleCase(name), slug, count: l.stationcount });
+      out.push(lazyLabel(name, slug, l.stationcount));
     }
     return out;
   });
 }
+
+const NOISE_TAGS = /^(radio|fm|am|music|online|internet|live|stereo|webradio|web radio)$/;
 
 export async function getGenres(): Promise<Genre[]> {
   return remember("genres", 3600, async () => {
@@ -308,12 +369,14 @@ export async function getGenres(): Promise<Genre[]> {
     const out: Genre[] = [];
     const seen = new Set<string>();
     for (const t of raw) {
+      if (t.stationcount < 8) continue;
       const name = (t.name || "").trim().toLowerCase();
+      // Skip the noise tags that are not a kind of programme; the address is made only for the rest.
+      if (!name || name.length > 32 || NOISE_TAGS.test(name)) continue;
       const slug = nameSlug(name);
-      // Skip the noise tags that are not a kind of programme.
-      if (!name || name.length > 32 || t.stationcount < 8 || seen.has(slug) || /^(radio|fm|am|music|online|internet|live|stereo|webradio|web radio)$/.test(name)) continue;
+      if (seen.has(slug)) continue;
       seen.add(slug);
-      out.push({ name, label: titleCase(name), slug, count: t.stationcount });
+      out.push(lazyLabel(name, slug, t.stationcount));
     }
     return out;
   });

@@ -243,6 +243,12 @@ export function crawlerName(ua: string): string | null {
   return isbot(ua) ? "Other bots" : null;
 }
 
+// Runs once when a Worker copy starts (start-up CPU is not billed to requests). isbot is one very large pattern that
+// the engine compiles to fast code on its second use; without this, a new copy's first two page requests paid
+// ~1.6 ms for it on the Mac (several times that on Cloudflare), later ones ~0.02 ms (tmp/first-run.mjs, 20 Nov 2026).
+crawlerName("Mozilla/5.0 (start-up check)");
+crawlerName("Mozilla/5.0 (start-up check 2)");
+
 export async function recordCrawl(db: D1Database, bot: string) {
   await db
     .prepare("INSERT INTO crawls (day, bot, hits) VALUES (?1, ?2, 1) ON CONFLICT(day, bot) DO UPDATE SET hits = hits + 1")

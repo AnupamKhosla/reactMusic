@@ -109,7 +109,9 @@ export function sitemapXml(): Response {
 // /dashboard is not named here (that would advertise it); the Worker answers 404 to crawlers there.
 export function robotsTxt(): Response {
   const body = [
-    "User-agent: GPTBot",
+    // Crawlers that bring no visitors: AI training (GPTBot, 18 Nov) and SEO-tool/scraper bots (20 Nov). Cloudflare
+    // custom rules 3 and 4 block them as well; this asks the polite ones to stop asking (README, "Blocked bots").
+    ...["GPTBot", "AhrefsBot", "AhrefsSiteAudit", "SemrushBot", "SiteAuditBot", "MJ12bot", "DotBot", "DataForSeoBot", "serpstatbot", "BLEXBot", "Barkrowler", "SEOkicks", "MegaIndex", "LinkpadBot", "ZoominfoBot", "ImagesiftBot", "AwarioBot", "Bytespider", "CCBot", "PetalBot", "Amazonbot", "FacebookBot", "meta-externalagent", "Google-CloudVertexBot", "TikTokSpider", "Timpibot"].map((bot) => `User-agent: ${bot}`),
     "Disallow: /",
     "",
     "User-agent: *",

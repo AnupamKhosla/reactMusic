@@ -185,7 +185,95 @@ allowed) and `?sort=` copies for every crawler; the Worker answers scanner names
 before any rendering; /dashboard returns 404 to crawlers and isn't named in robots.txt. Figures came from the
 dashboard's GraphQL analytics (`workersInvocationsAdaptive`, zone `httpRequestsAdaptiveGroups` by userAgent).
 
-Cloudflare WAF custom rules on the zone (Free plan, 2 of 5; added 18 Nov 2026 with the owner's yes). They run before
+19 Nov 2026, ~14:40 IST check (dashboard Metrics and Security → Analytics; the in-page GraphQL call now answers 403):
+last 24 h 29.6k Worker requests and 1.36k CPU-limit errors, all from the two versions before 57e85fef (deployed
+~01:30 IST); 57e85fef had 9k requests, 0 errors, median CPU 7 ms. GPTBot (74.7.242.26, Microsoft AS8075) sent 17.1k
+of the day's requests and none after 01:16 IST, so robots.txt worked. The steady load now is AhrefsBot from OVH
+Canada, about one `/station/…` page every 6 s (~14k a day). Account usage that UTC day: 5,837 of 100,000 by 14:40 IST.
+
+20 Nov 2026, ~14:30 IST check, after a second "Workers CPU limit exceeded" email (sent 19 Nov 19:59 IST). That email
+is a daily summary of the 24 h before it, so it still counted the old versions' errors from before 57e85fef went live
+(18 Nov 19:40 UTC = 19 Nov 01:10 IST). Worker Metrics: last 24 h 13.7k requests, 0 errors, median CPU 5.8 ms; last
+7 days 3.47k errors, all on 18–19 Nov before 57e85fef. No CPU email on 20 Nov. The only other app on the account,
+the chessai-site Pages project, had 0 Functions requests. Account usage at 14:30 IST: 4,697 of 100,000 requests.
+Cloudflare also wrote (20 Nov) that Observability moves to volume pricing on 1 Dec 2026; on the free plan that means
+no charges, only that log ingestion pauses after 0.5 GB a day.
+
+Why pages cost 5–28 ms of live CPU when a page builds in under 1 ms (20 Nov 2026). `wrangler tail`, 32 live requests
+in 14 minutes, all AhrefsBot: station pages 4–13 ms, country pages 5–28 ms (9 of 14 over 10 ms, all let through),
+/genres and /languages 9–11 ms, robots.txt and cache hits 0–2 ms. The Worker bundle (`wrangler deploy --dry-run`)
+timed on the Mac in a fresh Node process, with the directory's answers replayed (`tmp/worker-cpu.mjs`, scratch):
+
+| Page | first request on a new Worker copy | 2nd request | warmed up |
+| --- | --- | --- | --- |
+| station | ~7 ms | 1.1 ms | 0.3–0.5 ms |
+| station, if it didn't need the country/genre/language lists | ~4.5 ms | 1.0 ms | 0.5 ms |
+| country (48 stations, 115 KB page) | ~7.4 ms | 1.7 ms | 0.9 ms |
+| /about (no directory data) | ~1.9 ms | 0.7 ms | 0.6 ms |
+
+A Cloudflare core does this work about 3× slower than the Mac. The traffic is thin (one request every few seconds
+to minutes) and spread over many Cloudflare servers, so most requests are the first on their Worker copy: V8 compiles
+each function the first time it runs and runs it slowly until it is warm, and the copy must first download and
+process the country (13 KB), language (31 KB) and genre (23 KB) lists, ~1,300 names turned into slugs. A cold
+profile has no single hot spot (slugify, JSON, templates and GC each under 1 ms on the Mac).
+
+Measured on Cloudflare the same day with two throwaway workers.dev Workers (deleted afterwards; scripts in the
+gitignored `tmp/cfprobe/` and `tmp/probe-run.mjs`):
+- Start-up CPU is not billed to requests. A fixed workload cost 8–15 ms when run inside a request, and 0 ms on the
+  first request of a new copy that had just run it in its global scope (two new copies, two deploys). Start-up has
+  its own limit, 1 s; the site's start-up is 6 ms (`wrangler deploy` prints it).
+- The site's own bundle plus a per-copy request counter, 5 fresh deploys: the first request on a new copy cost
+  22–46 ms (median 28) for station and country pages, later requests 5–12 ms (median 7). Every one was let through.
+  Cloudflare's CPU figures vary about 2× for identical work, so single readings mean little.
+- Warming the page code up at start-up (building a station and a country page from made-up stations, start-up
+  6 → 12–14 ms) made no measurable difference: first requests 16–34 ms (median 30). Not worth doing.
+- Where a new copy's first request goes (medians, separate throwaway Workers): the 8 directory calls of a station
+  page, fetched and read, 4 ms (same on later requests); /about as the first request 8 ms (later 2), so a new copy
+  pays ~6 ms extra even with no data; a station page with the three lists emptied 12 ms (later 3), though that also
+  skipped 2 of its 3 similar-station searches (no known genre), so it understates what the lists alone cost. The
+  three lists: fetched and read 2 ms; plus names and link addresses for all 1,418 entries 10 ms with plain string
+  code, 12 ms with the site's code (accent removal and the engine's country names make little difference). So going
+  through every entry is ~8–10 ms, about a third of a new copy's first request, though a station page uses at most
+  13 entries and the language list keeps 250 of 594. That string work runs ~6× slower on Cloudflare than on the Mac.
+- Top-level code may not fetch: Cloudflare's runtime blocks fetch(), timers and random numbers outside a handler
+  ("Disallowed operation called within global scope"; checked locally with `wrangler dev`,
+  `tmp/cfprobe/globalfetch/`). So the lists can only be fetched inside a request, as they are now (once per copy,
+  kept 1 h by remember() in radio.ts).
+- The 10 ms limit is applied per copy, with leeway: Cloudflare's limits page (read 20 Nov) says each isolate has
+  "some built-in flexibility" for running over now and then, and stops it if it goes over consistently. That fits
+  what we saw: no stops since 19 Nov 01:10 IST, when only a copy's first request and a few others go over; on
+  18 Nov, when nearly every page went 15–45 ms, 9% were stopped. How much leeway isn't published, so the target is
+  most requests on a copy well under 10 ms.
+
+Changes made from those findings (20 Nov 2026 evening). Each one was checked to give byte-identical pages (27 pages
+against the previous commit's code, `tmp/compare-pages.mjs`, and the page frame on 16 paths, `tmp/frame-compare.mjs`):
+- Lists (radio.ts, names.ts): a country's name and link address and a genre's or language's display label are
+  worked out only when a page uses them (lazy getters); entries that would be dropped are dropped before any string
+  work; slugify skips accent removal for plain ASCII names (verified the same on 2,711 real names, 300k random strings
+  and all 65,536 single characters).
+- Bot check (analytics.ts): isbot is one very large pattern the engine compiles to fast code on its second use. It
+  now runs twice at start-up, so a new copy's first two requests no longer pay ~1.6 ms (Mac) for it; now ~0.01 ms.
+- Page frame (layout.ts): header, footer and icon sprite are the same on every page except which menu entry is lit,
+  so all 6 versions are built at start-up and a page only joins strings: first request 369 → 136 µs on the Mac,
+  later ones 45 → 15 µs.
+- Directory servers (radio.ts): the two known mirrors (de1, de2) are tried first and the directory's server list is
+  fetched only if both fail, which saves one call per new copy. Each mirror gets 2.5 s and a whole call at most 8 s,
+  so when the directory is down a visitor sees the "try again" page after ~6.5 s (it was up to 18 s: a 3 s server
+  list, then 3 mirrors × 5 s). Tested with a fake network (`tmp/mirror-test.mjs`): known up → 1 call; both known
+  down → answered by a listed mirror after 5 s; all down → gives up at 6.5 s.
+- Measured on Cloudflare (`tmp/probe-compare2.mjs`, old and new deployed in turn to a throwaway Worker, 3 requests per
+  fresh copy) with the list and bot-check changes: first request on a new copy, old 30/20/19/36/35 ms, new
+  28/20/17/28/16 ms. Cloudflare's readings vary ~2× for the same work, so this shows a trend, not an exact saving.
+
+What a visitor waits for when the directory is slow or down. A page in Cloudflare's cache is sent at once (it may be
+up to an hour old while a fresh copy is built in the background). A page not in the cache waits for the directory:
+normally under a second; a station that doesn't exist gets the 404 page as soon as the directory says so; if no
+mirror answers, the "try again" page (503, Retry-After 60, not cached) comes after ~6.5 s at most. Pages opened inside
+the site load in the browser and show the same "try again" page after 12 s (PAGE_TIMEOUT_MS in nav.ts).
+
+Cloudflare WAF custom rules on the zone (Free plan, 4 of 5; 1–2 added 18 Nov 2026 with the owner's yes, 3–4 on 20 Nov
+when the owner asked to keep only bots that bring visitors: Google, Bing, Apple, DuckDuckGo, ChatGPT search, Claude,
+Perplexity, link previews). They run before
 the Worker, so whatever they stop costs no Worker requests or CPU. Security → Security rules, or the
 `http_request_firewall_custom` entrypoint ruleset. To rebuild them:
 1. "Owner dashboard: human check before the Worker runs": Managed Challenge when
@@ -195,6 +283,17 @@ the Worker, so whatever they stop costs no Worker requests or CPU. Security → 
    .ini .sql .bak .old .log .cfg .conf .config .asp .aspx .jsp .cgi .csv .zip .gz .tar .rar .pem .key .sh .py .json,
    or contains /.git /.env /.aws /.ssh phpmyadmin, or starts with /wp- /cgi-bin /vendor/ /node_modules.
    (Free plans have no regex in rules, hence the long `or` list.)
+3. "AI Crawl Control - Block AI bots by User Agent": made by Cloudflare when crawlers are switched to Block under
+   AI Crawl Control → Security (not typed by hand). Switched on: Amazonbot, Bytespider, CCBot, FacebookBot,
+   Google-CloudVertexBot, Meta-ExternalAgent, Novellum, PetalBot, ProRataInc, TikTok Spider, Timpibot. Left allowed:
+   Googlebot, BingBot, Applebot, DuckAssistBot, ChatGPT-User, OAI-SearchBot, Claude-*, Perplexity-*, archive.org.
+   GPTBot is shown as allowed there but asked to stay away in robots.txt (decided 18 Nov).
+4. "Block SEO-tool and scraper bots (20 Nov 2026)": Block when `lower(http.user_agent)` contains ahrefs, semrush,
+   siteauditbot, mj12bot, dotbot, dataforseo, serpstatbot, blexbot, barkrowler, seokicks, megaindex, linkpadbot,
+   zoominfobot, imagesiftbot or awariobot. These made 5–14k requests a day on 18–20 Nov (crawls table, "SEO tools").
+   Checked 20 Nov: an AhrefsBot user agent gets 403, Googlebot gets 200.
+
+robots.txt (src/worker/sitemap.ts) also lists all of the above with `Disallow: /`.
 
 ## Known limits
 

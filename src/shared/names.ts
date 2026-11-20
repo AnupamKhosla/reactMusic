@@ -1,14 +1,21 @@
 // Names, slugs and links shared by the Worker and the browser.
 
+const SLUG_MAX = 80;
+const PLAIN_TEXT = /^[\x00-\x7f]*$/;
+
+/**
+ * "Rock & Roll" -> "rock-and-roll", "Café Olé" -> "cafe-ole". Plain-English text (most names) skips the accent removal
+ * (normalize), which cost most of the time and changes nothing there. The rest stays built-in pattern replacement:
+ * on a new Worker copy that beat a hand-written character loop (tmp/node-timing.mjs, 20 Nov 2026).
+ */
 export function slugify(text: string): string {
-  return text
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+  const plain = PLAIN_TEXT.test(text) ? text : text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  return plain
     .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+    .slice(0, SLUG_MAX);
 }
 
 /** A slug for a free-text name that may have no latin letters (e.g. a Japanese genre). */
