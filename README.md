@@ -214,6 +214,15 @@ the chessai-site Pages project, had 0 Functions requests. Account usage at 14:30
 Cloudflare also wrote (20 Nov) that Observability moves to volume pricing on 1 Dec 2026; on the free plan that means
 no charges, only that log ingestion pauses after 0.5 GB a day.
 
+1 Dec 2026, ~14:00 IST check (owner: "our workers have been failing"). Gmail: no CPU-limit mail after 19 Nov; the
+other Cloudflare mails are the Observability notice (again, 1 Dec) and the 27 Oct Tunnel notice (the e2-micro's
+cloudflared is 2026.10.7, above the 2026.10.2 it asks for; that tunnel serves the e2-micro's sites, not this one). Worker Metrics, last 30 days: 191k requests, 3.35k errors, all "Exceeded CPU Time Limits"
+on versions 2dce2194 (3k) and ff615606 (500) of 18–19 Nov; the live version 29a16812 (21 Nov) has 0. Last 24 h:
+5.24k requests, 0 errors, median CPU 6.5 ms. The 30 Nov bump was ClaudeBot (216.73.216.134, US): AI Crawl Control
+shows 50.73k ClaudeBot requests in 7 days, all 2xx (Googlebot 1.03k), ~42k of them cache misses between 05:30 and
+11:30 IST on 30 Nov. Not in robots.txt's block list (src/worker/sitemap.ts). Since ClaudeBot's whole week was 50.7k,
+no day reached the 100,000-request free limit. Blocking it waits for the owner (docs/requests.md, 1 Dec).
+
 Why pages cost 5–28 ms of live CPU when a page builds in under 1 ms (20 Nov 2026). `wrangler tail`, 32 live requests
 in 14 minutes, all AhrefsBot: station pages 4–13 ms, country pages 5–28 ms (9 of 14 over 10 ms, all let through),
 /genres and /languages 9–11 ms, robots.txt and cache hits 0–2 ms. The Worker bundle (`wrangler deploy --dry-run`)
