@@ -3,7 +3,12 @@
 import { html, jsonScript, type Html } from "./html.ts";
 
 export const SITE_NAME = "LiveRadio";
-export const SITE_URL = "https://liveradio.space";
+// The main address. The plain-hosting build for the backup addresses sets it with VITE_SITE_URL (1 Dec 2026:
+// liveradio.space lapses on 23 Dec): Vite fills import.meta.env in the browser bundle, Node's process.env covers
+// scripts/build-static.ts, and the Worker has neither, so it keeps liveradio.space.
+const viteEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
+const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+export const SITE_URL: string = viteEnv?.VITE_SITE_URL || nodeEnv?.VITE_SITE_URL || "https://liveradio.space";
 export const DEFAULT_DESCRIPTION =
   "Listen to thousands of live radio stations from every country for free. Music, news, talk and sport, no sign-up, no app.";
 

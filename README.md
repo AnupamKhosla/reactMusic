@@ -57,6 +57,15 @@ src/styles.css
   then builds whatever page the address names, showing a skeleton only if that takes over 500 ms. Limits there:
   crawlers that don't run JavaScript see an empty page, deep addresses answer with HTTP 404 (the page still
   shows), and there's no visit counting or dashboard. Test it with `node scripts/serve-static.ts`.
+  The build sets `VITE_STATIC=1`, so the browser sends no stats there (no `/api/collect` behind it).
+- **Backup addresses (live since 1 Dec 2026; liveradio.space expires 23 Dec):** the plain build on five free
+  addresses, none running a Worker: **liveradio.web.app** (the main one: canonical links and the "This is a mirror
+  of …" line on the others point to it), live-radio.web.app, the-live-radio.web.app (Firebase project
+  `the-live-radio`, Spark plan, no billing; each also answers on .firebaseapp.com), the-live-radio.pages.dev and
+  radio-live.pages.dev (Cloudflare Pages, static files only). Every address answers 200 and the browser builds the
+  page. Update all of them with `npm run deploy:backups` (`scripts/deploy-backups.py`: Firebase through its REST API
+  with the gcloud login, Pages with Wrangler). Run Wrangler only with `--cwd` inside this repo: on 1 Dec
+  `wrangler pages project create` started in another project's folder rewrote that project for Cloudflare.
 - Static files (script, stylesheet, fonts, icons, manifest) are Cloudflare static assets: free and never run the
   Worker. The browser script is 27 KB compressed; hls.js (180 KB) loads only for HLS stations.
 

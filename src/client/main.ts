@@ -8,6 +8,7 @@
 import "../styles.css";
 import type { PageState } from "../shared/layout.ts";
 import { configureDirectory } from "../shared/radio.ts";
+import { SITE_URL } from "../shared/seo.ts";
 import type { SavedStation } from "../shared/types.ts";
 import { startAnalytics, setStatsDisabled, statsDisabled, track } from "./analytics.ts";
 import { initDial } from "./dial.ts";
@@ -19,6 +20,23 @@ import { favoritesStore, recentStore } from "./storage.ts";
 import { queueFor, rememberStations, stationFor, syncPage } from "./sync.ts";
 
 configureDirectory({ extras: () => ({}) });
+
+/** A backup address says, at the top of the menu, which address is the main one (owner, 27 Nov 2026: "this is a
+ * mirror server for <main>"). Only the page body changes on navigation, so the line stays. */
+function showMirrorNotice(): void {
+  const main = new URL(SITE_URL);
+  const host = window.location.hostname;
+  if (host === main.hostname || host === "localhost" || host === "127.0.0.1") return;
+  const link = document.createElement("a");
+  link.href = new URL(window.location.pathname + window.location.search, main).toString();
+  link.textContent = main.hostname;
+  link.className = "underline";
+  const line = document.createElement("p");
+  line.className = "border-b border-hair px-4 py-2 text-center text-sm text-ink-2";
+  line.append("This is a mirror of ", link, ".");
+  document.querySelector("header")?.prepend(line);
+}
+showMirrorNotice();
 
 function readState(): PageState {
   try {

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "build:static": "vite build && node scripts/build-static.ts",
+    "build:static": "VITE_STATIC=1 vite build && node scripts/build-static.ts",
+    "deploy:backups": "VITE_SITE_URL=https://liveradio.web.app npm run build:static && python3 scripts/deploy-backups.py",
     "dev": "vite build && wrangler dev --var LOCAL_DEV:1",
     "typecheck": "wrangler types && tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
     "bench": "node scripts/bench.ts",

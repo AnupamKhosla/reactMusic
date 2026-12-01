@@ -2,6 +2,68 @@
 
 Newest first. Status: open / done / waiting (on the owner).
 
+## 2026-12-01 (evening) — make the backups now, no more Worker emails, why the errors (Asked: 1×, 1 Dec)
+
+Owner: "Addresses: liveradio.space only -- assume this live domain expired and create nice backup domains, i assume
+cloudlfare would allow .dev kinda domains to keep using the workers. also make sure no more worker issues come i dont
+wanan receive these emails again. [Block ClaudeBot?] dont block, just tell me why erero came fro mthis. liveradio.web.app
+on Firebase ... you do it try diff names for project which avoid 4digit code like liveradio45ddff we eend diff combo
+attempt of the-live-radio live-radio radio-live balo bla."
+- ClaudeBot: not blocked (owner's decision, 1 Dec). Where the errors came from (answered 1 Dec): not ClaudeBot. The
+  two CPU-limit mails of 18 and 19 Nov came from OpenAI's GPTBot crawling thousands of station pages while v2 built
+  each one fresh at 15–45 ms of CPU against the 10 ms limit (18 Nov entry below, README top). Fixed by v3 (0.04–3 ms
+  a page) and Workers Cache (21 Nov). ClaudeBot's ~50.7k requests in the week to 30 Nov had 0 errors.
+- Done 1 Dec: five backup addresses with the plain build, no Worker on any of them (README "Backup addresses"):
+  liveradio.web.app (main backup), live-radio.web.app, the-live-radio.web.app, the-live-radio.pages.dev,
+  radio-live.pages.dev. Firebase project ids `liveradio` and `live-radio` were taken by others; `the-live-radio` was
+  free, and in it the sites `liveradio` and `live-radio` were free. radio-live/radiolive.web.app are reserved by
+  others; liveradio/live-radio/radiolive.pages.dev are taken. A `.dev` domain of our own costs money (a registration);
+  `pages.dev` and `web.app` are free. `npm run deploy:backups` updates all five. Checked from outside and in Chrome:
+  pages build, 48 stations on /country/india, mirror line shows, no stats calls.
+- No more Worker emails: the backups can't send any (no Worker). liveradio.space's Worker has had 0 errors since
+  21 Nov; it stops getting traffic when the domain lapses on 23 Dec. To make the mails impossible before that:
+  waiting (owner): retire the Worker now (301 liveradio.space to liveradio.web.app with a free Cloudflare redirect
+  rule, or serve the plain build there), or a Gmail filter on the CPU-limit mail.
+- Status: done except the Worker-retirement choice (waiting, owner).
+
+## 2026-12-01 (afternoon) — backup addresses, no Worker emails, working without Cloudflare (Asked: 1×, 1 Dec)
+
+Owner: "check my cloudflare propelry i dont want any more emails from cloudflare especially for worker, if possible
+stop only those emails, i would like to keep receiving other emails. our liveradio domain is gonna expire so see if we
+have cloudflare domain for it. we need as many back up domains as possibl;e. ... basically tell me all current live
+backup domains and then we decide to create new oines if needed, e.g. if cloudflare workers or cloudflare is delted
+does my liveradi backup doamin works without workers?"
+- Worker emails (checked 1 Dec): Cloudflare has no switch for them. The account's Notifications page has no
+  notifications set up, and the profile's Notifications page has only Marketing (Blog, Education, Events, Product
+  News) and Domain Analytics. The CPU mail says it goes "to account members when a plan limit is reached". Ways to
+  stop only them: a Gmail filter on that sender and subject (waiting for the owner's yes, it is a standing rule),
+  and/or keeping the Worker under the limits (block ClaudeBot, above) or retiring the Worker (27 Nov plan).
+- Domain: liveradio.space expires 23 Dec 2026 (registry whois, 1 Dec; GoDaddy, DNS on Cloudflare). No Cloudflare
+  address serves the site today: workers.dev is off (on purpose, wrangler.jsonc) and there is no Pages project.
+  Free pages.dev names: liveradio and live-radio are taken (403); liveradio-app, liveradioapp, liveradiospace,
+  liveradio-space, liveradios, liveradio-fm, onliveradio have no DNS, so they look free (1 Dec).
+- Backups live today: none that stands alone. anupamkhosla.github.io/reactMusic 301s to liveradio.space because the
+  repo's GitHub Pages has the custom domain liveradio.space (gh api .../pages: cname liveradio.space, gh-pages branch
+  last built 23 Dec 2025, the old v1 site). liveradio.web.app and live-radio.web.app answer 404 (not created).
+- Without Workers or Cloudflare: liveradio.space and everything on it stop. The no-Worker build (`npm run
+  build:static`, README "Plain hosting without a Worker") runs entirely in the browser against the free Radio Browser
+  directory, so a copy of it on GitHub Pages, Firebase, Vercel or Netlify keeps working with Cloudflare gone. It
+  loses the visit counter and the dashboard, and crawlers that don't run JavaScript see an empty page.
+- waiting (owner): which backups to create. Status: answered 1 Dec, decisions open.
+
+## 2026-12-01 — "our workers have been failing" (Asked: 1×, 1 Dec)
+
+Owner: "read my emails mainly about cloudflare our workers have been failing".
+- Checked 1 Dec ~14:00 IST (Gmail, the Worker's Metrics, Security analytics, AI Crawl Control; README "1 Dec 2026"):
+  the only failure mails are the two "Workers CPU limit exceeded" of 18 and 19 Nov, both about the old versions
+  before 57e85fef. None since. The live version 29a16812 (deployed 21 Nov) has 0 errors in 30 days.
+- New: ClaudeBot (Anthropic's training crawler, 216.73.216.134) made ~50.7k of the last 7 days' requests, peaking
+  on 30 Nov (~42k in six hours), all answered without errors. It isn't in robots.txt's blocked list. A day over
+  100,000 Worker requests would make the free plan refuse every visitor until midnight UTC.
+- waiting (owner's go): add ClaudeBot to the robots.txt block list (Claude-SearchBot and Claude-User stay allowed, as
+  OAI-SearchBot/ChatGPT-User do) and to Cloudflare custom rule 3, then `npm run deploy`. Moot once the site moves to
+  the plain browser app (decided 27 Nov, below).
+
 ## 2026-11-18 (night IST) — a static site, not pages built on every visit
 
 Owner, after the Workers CPU email (GPTBot crawling thousands of station pages, each rendered fresh by the Worker):
@@ -62,3 +124,24 @@ note em".
   "you do it") the GoDaddy nameservers switched to `damon.ns.cloudflare.com` and `paige.ns.cloudflare.com`
   (signed in with the owner's Google account; DNSSEC was off). Left: turn off the old GitHub Pages and submit the
   sitemap once the zone is active.
+
+## Decided 2026-11-27 (owner): free addresses only, several backups, a plain browser app
+- Owner: "for both we will have firebase urls or vercel etc multipl backups and liveradio too./ note these final
+  decisions"; earlier the same day: "our code should work in normal browser as werb app instead of ssr worker for
+  cloudflare ... we just need one url good looking and host the website there and forget, it should just showcase my
+  name as copyright and my git and linkeding profile. try combos of live.radio.app or something that only has "live"
+  and "radio"".
+- todo: liveradio on free addresses only (liveradio.space lapses 24 Dec 2026, not renewed), built with
+  `npm run build:static`, with one main address and the others as backups pointing Google at it.
+- Names checked 27 Nov: free liveradio.web.app and live-radio.web.app (Firebase's own check), liveradio.github.io
+  (needs a free GitHub organisation "liveradio"). Taken: liveradio/radiolive/live-radio/radio-live .vercel.app,
+  liveradio/live-radio/radiolive .pages.dev, liveradio.netlify.app, radiolive.web.app. liveradio.vercel.app is not the
+  owner's (not in his Vercel account). The owner creates the Firebase projects and the GitHub organisation himself.
+- todo: footer "© Anupam Khosla" with links to github.com/AnupamKhosla and his LinkedIn (URL still needed from him).
+- The repo (AnupamKhosla/reactMusic) is public.
+- Mirror banner (owner, 2026-11-27, Asked: 1×): "if someone visit those backup stes, we have a header on the stite top menu
+  saying this is a mirror server for <oriigndomainhere>". Every backup address shows a line at the top of the site
+  menu saying it is a mirror of the main address, with a link to it; the main address shows no banner. Status: done
+  1 Dec: the line "This is a mirror of liveradio.web.app." (link to the same page there) on every address other than
+  the main one; the main address is set at build time (`VITE_SITE_URL`, src/shared/seo.ts; src/client/main.ts).
+- 1 Dec: the owner told this session to create the Firebase project itself ("you do it"); done as `the-live-radio`.

@@ -26,6 +26,9 @@ type Event = {
 };
 
 const VISIT_IDLE_MS = 30 * 60 * 1000;
+// The plain-hosting build (`npm run build:static`: Firebase, Pages, GitHub Pages) has no Worker behind /api/collect,
+// so nothing is sent there (1 Dec 2026).
+const HAS_COLLECTOR = import.meta.env.VITE_STATIC !== "1";
 const OPT_OUT_KEY = "lr.no-stats";
 
 let queue: Event[] = [];
@@ -114,7 +117,7 @@ function flush(useBeacon = false) {
     clearTimeout(timer);
     timer = null;
   }
-  if (queue.length === 0 || statsDisabled()) {
+  if (queue.length === 0 || statsDisabled() || !HAS_COLLECTOR) {
     queue = [];
     return;
   }
