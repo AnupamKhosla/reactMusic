@@ -15,6 +15,9 @@ Short facts with dates; the detail is in README.md and docs/requests.md (the own
 - **Old mirror:** anupamkhosla.github.io/reactMusic (GitHub Pages of the old v1 repo) 301s to liveradio.space,
   because that Pages site has the custom domain liveradio.space (checked 1 Dec). It will point at a dead domain
   after 23 Dec unless the custom domain is removed there.
+- **GitHub repo** AnupamKhosla/reactMusic (this repo's origin; default branch gh-pages, the old v1 build): its About
+  "Website" is https://liveradio.web.app since 1 Dec 2026 (owner: "in our git repo just add the web.app domain for
+  visitors"). The owner decided the same day to keep liveradio.space's Worker as it is until 23 Dec (no redirect).
 - **Station data:** the free Radio Browser directory, asked by the Worker (direct visits) or the browser (clicks
   inside the site, and every page on the backups). Streams play straight from each station's server.
 

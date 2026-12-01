@@ -2,6 +2,23 @@
 
 Newest first. Status: open / done / waiting (on the owner).
 
+## 2026-12-01 (~16:30 IST) — keep the Worker; put liveradio.web.app in the repo for visitors; are the .dev addresses working (Asked: 1×, 1 Dec)
+
+Owner, on "retire the liveradio.space Worker now, sending visitors to liveradio.web.app?": "why would you do so. in
+our git repo just add the web.app domain for visitors and is dev domain working for liveradio?"
+- Why it was offered: only to hand liveradio.space's Google standing to liveradio.web.app with 301s before the domain
+  lapses on 23 Dec. Not because of errors: none since 21 Nov (PROJECT_STATE.md "Worker error emails"). Decision
+  (owner): no redirect; the Worker keeps serving liveradio.space until 23 Dec. Status: done (nothing to change).
+- liveradio.web.app for visitors in the git repo (GitHub AnupamKhosla/reactMusic; its default branch is gh-pages,
+  so visitors see the About box, not main's README): About "Website" set to https://liveradio.web.app (it was
+  anupamkhosla.github.io/reactMusic, which 301s to liveradio.space), and README.md's first line names
+  liveradio.web.app with its backups. Status: done 1 Dec.
+- The .dev addresses: the-live-radio.pages.dev and radio-live.pages.dev (and the three web.app ones) tested 1 Dec in a
+  headless Chromium with liveradio.space made unresolvable: home (48 stations), the search box ("jazz": 48 results)
+  and a station page with its play button all work; 0 requests to liveradio.space, no page errors. Station data
+  comes live from Radio Browser in the browser. workers.dev stays off (wrangler.jsonc): the backups run no Worker.
+  Status: done.
+
 ## 2026-12-01 (evening) — make the backups now, no more Worker emails, why the errors (Asked: 1×, 1 Dec)
 
 Owner: "Addresses: liveradio.space only -- assume this live domain expired and create nice backup domains, i assume

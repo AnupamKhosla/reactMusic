@@ -1,6 +1,8 @@
 # LiveRadio (v3, light)
 
-Live radio from every country, free in the browser: https://liveradio.space
+Live radio from every country, free in the browser: https://liveradio.web.app (also on live-radio.web.app,
+the-live-radio.web.app, the-live-radio.pages.dev and radio-live.pages.dev; https://liveradio.space until it lapses on
+23 Dec 2026)
 
 v3 (branch `v3-light`, 18–19 Nov 2026) keeps every page and address of v2 but drops React and React Router: the
 pages are plain template functions that build HTML strings, run by the Worker for direct visits and by the browser
