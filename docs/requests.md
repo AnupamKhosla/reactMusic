@@ -2,6 +2,38 @@
 
 Newest first. Status: open / done / waiting (on the owner).
 
+## 2026-12-01 (~16:45 IST) — the Worker on a free .dev address; github.io shows the real site; LinkedIn (Asked: 1×; the .dev Worker: 2×, first 1 Dec evening)
+
+Owner: "havent you made the free dev and web.app domains use this worker? doesnt cloudlfare allow using this free
+domain on same archetecture and letting main domain expire? anupamkhosla.github.io/reactMusic still redirects to
+liveradio.space -- let it show the actual website then. our code should work as frontendwebapp. [LinkedIn URL for the
+footer?] add all main projects working domain with one backup in linkeding. assume liveradio main domain expired for
+linkedin"
+- The .dev Worker (asked 2×: the first ask said "i assume cloudlfare would allow .dev kinda domains to keep using the
+  workers"). Answer: no, the backups made on 1 Dec were the plain build with no Worker (my choice, to avoid Worker
+  mails; not what was asked). Cloudflare does allow it: every Worker can answer on its free workers.dev address.
+  web.app (Firebase) and github.io can't run a Cloudflare Worker; pages.dev could (Pages Functions), not done.
+  Done 1 Dec: `workers_dev: true` (wrangler.jsonc); the same Worker, D1 stats and Workers Cache now answer on
+  https://liveradio.anupamkhosla1993.workers.dev, made the main address (canonical links, sitemaps, the "mirror of"
+  line on every other copy, src/shared/seo.ts). liveradio.space serves the same pages until 23 Dec, now with canonical
+  links to workers.dev, so Google moves to it before the domain lapses. Tested with liveradio.space unresolvable:
+  home 48 stations, "jazz" 48 results, station page with play button, 0 requests to liveradio.space. Free (shares the
+  one Worker's 100,000 requests a day). Waiting (owner): the name comes from the account's workers.dev subdomain
+  `anupamkhosla1993`; renaming it (free, an account setting) would give e.g. liveradio.anupamkhosla.workers.dev.
+  Status: done.
+- anupamkhosla.github.io/reactMusic: done 1 Dec. The plain build can now sit in a folder (src/shared/base.ts,
+  `VITE_BASE=/reactMusic/`), pushed to gh-pages (`npm run deploy:github`, commits 6334b71 and 3282894 there), and the
+  custom domain liveradio.space removed from the repo's Pages settings (GitHub API). Tested live with liveradio.space
+  unresolvable: home, search, station page, Back, a deep address loaded directly, menu and logo links all stay in
+  /reactMusic/. Status: done.
+- LinkedIn: done 1 Dec. About's "My products" list now has chessai.site (mirror chessai-site.pages.dev),
+  musicsheets.in (musicsheets.vercel.app), crimecases.in (crimecases.pages.dev, was "old address: crimewiki.site") and
+  the new line liveradio.web.app (anupamkhosla.github.io/reactMusic); the "#2022 liveradio.space" line now says
+  liveradio.web.app. Checked on the saved profile. Status: done.
+- The site footer (27 Nov todo, "showcase my name as copyright and my git and linkeding profile"): done 1 Dec,
+  "© Anupam Khosla · GitHub · LinkedIn" in the footer's bottom line on every copy (LinkedIn URL from his own GitHub
+  profile README: https://www.linkedin.com/in/anupamkhosla/). Status: done.
+
 ## 2026-12-01 (~16:30 IST) — keep the Worker; put liveradio.web.app in the repo for visitors; are the .dev addresses working (Asked: 1×, 1 Dec)
 
 Owner, on "retire the liveradio.space Worker now, sending visitors to liveradio.web.app?": "why would you do so. in
@@ -154,11 +186,13 @@ note em".
   (needs a free GitHub organisation "liveradio"). Taken: liveradio/radiolive/live-radio/radio-live .vercel.app,
   liveradio/live-radio/radiolive .pages.dev, liveradio.netlify.app, radiolive.web.app. liveradio.vercel.app is not the
   owner's (not in his Vercel account). The owner creates the Firebase projects and the GitHub organisation himself.
-- todo: footer "© Anupam Khosla" with links to github.com/AnupamKhosla and his LinkedIn (URL still needed from him).
+- Footer "© Anupam Khosla" with links to github.com/AnupamKhosla and his LinkedIn: done 1 Dec 2026 (top entry).
 - The repo (AnupamKhosla/reactMusic) is public.
 - Mirror banner (owner, 2026-11-27, Asked: 1×): "if someone visit those backup stes, we have a header on the stite top menu
   saying this is a mirror server for <oriigndomainhere>". Every backup address shows a line at the top of the site
   menu saying it is a mirror of the main address, with a link to it; the main address shows no banner. Status: done
   1 Dec: the line "This is a mirror of liveradio.web.app." (link to the same page there) on every address other than
   the main one; the main address is set at build time (`VITE_SITE_URL`, src/shared/seo.ts; src/client/main.ts).
+  Since 1 Dec evening the main address is the Worker's liveradio.anupamkhosla1993.workers.dev (top entry), so the line
+  names that one, on liveradio.space too.
 - 1 Dec: the owner told this session to create the Firebase project itself ("you do it"); done as `the-live-radio`.

@@ -1,5 +1,6 @@
 // Address -> page. Used by the Worker for direct visits and by the browser for pages opened inside the site, so
 // both always show the same page for the same address.
+import { sitePath } from "./base.ts";
 import { html, type Html } from "./html.ts";
 import { NotFound, Redirect, type PageContext, type PageDef, type Rendered } from "./page.ts";
 import { countryPage } from "./pages/country.ts";
@@ -119,8 +120,9 @@ export function errorPage(kind: ErrorKind, path: string): Resolved {
 
 /** Loads and renders the page for an address. Never throws: every failure becomes a proper error page. */
 export async function resolve(url: URL, visitorCountry: string): Promise<Resolved> {
-  const path = url.pathname + url.search;
-  const found = matchPage(url.pathname);
+  const pathname = sitePath(url.pathname);
+  const path = pathname + url.search;
+  const found = matchPage(pathname);
   if (!found) return errorPage("notfound", path);
   const ctx: PageContext = { url, params: found.params, visitorCountry };
   let data: unknown;

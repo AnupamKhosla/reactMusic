@@ -6,9 +6,11 @@
 //
 // Limits of plain hosting, compared with the Worker: crawlers that don't run JavaScript see an empty page, other
 // addresses than / answer with status 404 (from 404.html) even though the page then shows, there's no visitor
-// counting and no dashboard. The site must sit at the root of its domain (all links start with "/").
+// counting and no dashboard. The site can sit in a folder: VITE_BASE=/reactMusic/ (the GitHub Pages copy) puts the
+// folder in front of every file and link (src/shared/base.ts).
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { withBase } from "../src/shared/base.ts";
 import { trusted } from "../src/shared/html.ts";
 import { documentHtml, type Assets } from "../src/shared/layout.ts";
 
@@ -22,9 +24,9 @@ const entry = Object.values(manifest).find((e) => e.isEntry);
 if (!entry) throw new Error("No browser build found: run `vite build` first.");
 
 const assets: Assets = {
-  js: `/${entry.file}`,
-  css: (entry.css ?? []).map((f) => `/${f}`),
-  fonts: (entry.assets ?? []).filter((f) => /(instrument-sans|fraunces)-latin-wght-normal.*\.woff2$/.test(f)).map((f) => `/${f}`),
+  js: withBase(`/${entry.file}`),
+  css: (entry.css ?? []).map((f) => withBase(`/${f}`)),
+  fonts: (entry.assets ?? []).filter((f) => /(instrument-sans|fraunces)-latin-wght-normal.*\.woff2$/.test(f)).map((f) => withBase(`/${f}`)),
 };
 
 rmSync(out, { recursive: true, force: true });

@@ -14,9 +14,14 @@
 	"assets": {
 		"directory": "./dist/client"
 	},
+	// The Worker's free address, the main one since 1 Dec 2026 (src/shared/seo.ts, where the code takes it from):
+	// liveradio.anupamkhosla1993.workers.dev. It keeps the site running on this same Worker after liveradio.space
+	// lapses on 23 Dec. Preview addresses stay off.
+	"workers_dev": true,
+	"preview_urls": false,
 	"vars": {
-		// The site's public address: canonical links, sitemaps and social cards use it.
-		"SITE_URL": "https://liveradio.space"
+		// The site's public address (kept equal to SITE_URL in src/shared/seo.ts; the code reads that one).
+		"SITE_URL": "https://liveradio.anupamkhosla1993.workers.dev"
 	},
 	"d1_databases": [
 		{

@@ -73,7 +73,8 @@ function footer(): Html {
 <nav aria-label="Site"><h2 class="caps mb-3 text-muted">Explore</h2>${list(FOOTER_LINKS)}</nav>
 <nav aria-label="Popular"><h2 class="caps mb-3 text-muted">Popular</h2>${list(POPULAR)}</nav>
 </div>
-<div class="border-t border-hair"><p class="caps mx-auto max-w-[1400px] px-4 py-4 text-muted sm:px-6">Stations stream from their own servers. LiveRadio does not host or record audio.</p></div>
+<div class="border-t border-hair"><div class="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6"><p class="caps text-muted">Stations stream from their own servers. LiveRadio does not host or record audio.</p>
+<p class="text-sm text-ink-2">© Anupam Khosla · <a href="https://github.com/AnupamKhosla" rel="me" class="underline hover:text-ink">GitHub</a> · <a href="https://www.linkedin.com/in/anupamkhosla/" rel="me" class="underline hover:text-ink">LinkedIn</a></p></div></div>
 </footer>`;
 }
 

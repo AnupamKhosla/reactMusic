@@ -1,6 +1,7 @@
 // The one audio player of the site. Pages change inside the open document (History API), so it keeps playing while
 // the visitor moves around. Every part of the page that shows the player's state listens to onChange (sync.ts,
 // the player bar below).
+import { withBase } from "../shared/base.ts";
 import { html } from "../shared/html.ts";
 import { icon } from "../shared/icons.ts";
 import { paths } from "../shared/names.ts";
@@ -274,7 +275,7 @@ function updateMediaSession() {
       title: s.name,
       artist: [s.country, s.tags[0]].filter(Boolean).join(" · "),
       album: "LiveRadio",
-      artwork: s.favicon ? [{ src: s.favicon, sizes: "512x512" }] : [{ src: "/icon.svg", sizes: "512x512", type: "image/svg+xml" }],
+      artwork: s.favicon ? [{ src: s.favicon, sizes: "512x512" }] : [{ src: withBase("/icon.svg"), sizes: "512x512", type: "image/svg+xml" }],
     });
   }
   ms.playbackState = player.status === "playing" ? "playing" : player.status === "paused" ? "paused" : "none";

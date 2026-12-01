@@ -6,6 +6,7 @@
 // - "shell": a host without a Worker (plain files, e.g. GitHub Pages) sent an empty frame; the script builds the
 //   page itself from the directory, with the same templates.
 import "../styles.css";
+import { sitePath } from "../shared/base.ts";
 import type { PageState } from "../shared/layout.ts";
 import { configureDirectory } from "../shared/radio.ts";
 import { SITE_URL } from "../shared/seo.ts";
@@ -28,7 +29,7 @@ function showMirrorNotice(): void {
   const host = window.location.hostname;
   if (host === main.hostname || host === "localhost" || host === "127.0.0.1") return;
   const link = document.createElement("a");
-  link.href = new URL(window.location.pathname + window.location.search, main).toString();
+  link.href = new URL(sitePath(window.location.pathname) + window.location.search, main).toString();
   link.textContent = main.hostname;
   link.className = "underline";
   const line = document.createElement("p");

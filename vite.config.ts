@@ -6,6 +6,8 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [tailwindcss()],
+  // The folder the site sits in: "/" except for the GitHub Pages copy (`npm run deploy:github`, src/shared/base.ts).
+  base: process.env.VITE_BASE || "/",
   build: {
     outDir: "dist/client",
     emptyOutDir: true,

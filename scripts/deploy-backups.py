@@ -3,8 +3,8 @@ lapses on 23 Dec; "create nice backup domains", "liveradio.web.app on Firebase .
 any of them, so they never count against the Workers limits and never send Worker error emails.
 
 - Firebase Hosting, project the-live-radio (Spark plan, no billing, so it can never charge: 10 GB stored, 360 MB a day
-  served, then Firebase stops serving for the rest of the day): liveradio.web.app (the main backup address and the
-  canonical one in this build), live-radio.web.app, the-live-radio.web.app, and each one's .firebaseapp.com twin.
+  served, then Firebase stops serving for the rest of the day): liveradio.web.app (the main backup address; canonical
+  links point at the Worker's liveradio.anupamkhosla1993.workers.dev since 1 Dec, src/shared/seo.ts), live-radio.web.app, the-live-radio.web.app, and each one's .firebaseapp.com twin.
   Firebase Hosting's REST API with the gcloud login of whoever runs it (no Firebase CLI, no key file), the same
   approach as chess-ai's scripts/firebase-site-deploy.py.
 - Cloudflare Pages, static files only (free: unlimited requests for files): the-live-radio.pages.dev and

@@ -14,7 +14,7 @@ async function get(path: string): Promise<unknown[]> {
   for (const host of MIRRORS) {
     try {
       const res = await fetch(`https://${host}${path}`, {
-        headers: { "User-Agent": "LiveRadio/3 (+https://liveradio.space)" },
+        headers: { "User-Agent": "LiveRadio/3 (+https://liveradio.anupamkhosla1993.workers.dev)" },
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) throw new Error(`${host} answered ${res.status}`);

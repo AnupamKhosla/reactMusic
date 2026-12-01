@@ -1,8 +1,9 @@
 # LiveRadio (v3, light)
 
-Live radio from every country, free in the browser: https://liveradio.web.app (also on live-radio.web.app,
-the-live-radio.web.app, the-live-radio.pages.dev and radio-live.pages.dev; https://liveradio.space until it lapses on
-23 Dec 2026)
+Live radio from every country, free in the browser: https://liveradio.web.app, and the full site (the Worker) at
+https://liveradio.anupamkhosla1993.workers.dev, the main address since 1 Dec 2026. Also on live-radio.web.app,
+the-live-radio.web.app, the-live-radio.pages.dev, radio-live.pages.dev and https://anupamkhosla.github.io/reactMusic/;
+https://liveradio.space until it lapses on 23 Dec 2026.
 
 v3 (branch `v3-light`, 18–19 Nov 2026) keeps every page and address of v2 but drops React and React Router: the
 pages are plain template functions that build HTML strings, run by the Worker for direct visits and by the browser
@@ -59,6 +60,9 @@ src/styles.css
   then builds whatever page the address names, showing a skeleton only if that takes over 500 ms. Limits there:
   crawlers that don't run JavaScript see an empty page, deep addresses answer with HTTP 404 (the page still
   shows), and there's no visit counting or dashboard. Test it with `node scripts/serve-static.ts`.
+  It can sit in a folder: `VITE_BASE=/reactMusic/` puts the folder in front of every file and link
+  (`src/shared/base.ts`: the `html` template adds it to `href`/`action`/`src`, the router strips it). That is the
+  GitHub Pages copy, https://anupamkhosla.github.io/reactMusic/ (`npm run deploy:github`, 1 Dec 2026).
   The build sets `VITE_STATIC=1`, so the browser sends no stats there (no `/api/collect` behind it).
 - **Backup addresses (live since 1 Dec 2026; liveradio.space expires 23 Dec):** the plain build on five free
   addresses, none running a Worker: **liveradio.web.app** (the main one: canonical links and the "This is a mirror
@@ -192,8 +196,12 @@ Move up one stage (edit the number, deploy) only when Search Console's Pages rep
 stage indexed, and not more than about once a week. Pages outside the sitemap still work and are linked from the
 site; they are just not pushed to Google.
 
-`workers_dev` is off, so the `*.workers.dev` copy of the site no longer answers (no duplicate pages for search
-engines).
+`workers_dev` is on again since 1 Dec 2026: https://liveradio.anupamkhosla1993.workers.dev is the main address
+(canonical links, sitemaps, the "mirror of" line on every other copy), so the same Worker keeps the site running after
+liveradio.space lapses on 23 Dec (owner: "doesnt cloudlfare allow using this free domain on same archetecture and
+letting main domain expire?"). liveradio.space shows the same pages until then, with canonical links to workers.dev.
+Free: workers.dev costs nothing; both addresses share the one Worker's 100,000 requests a day. Preview addresses stay
+off (`preview_urls`). It was off from 17 Nov to avoid duplicate pages while liveradio.space was the main address.
 
 Free-plan limits: Workers 100,000 requests a day and 10 ms of CPU per request; D1 5 million reads and 100,000
 writes a day, 5 GB. Measured on 17 Nov (`node scripts/cpu-check.mjs <url>`): a page served from the edge cache

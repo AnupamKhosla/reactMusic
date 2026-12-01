@@ -1,6 +1,7 @@
 // The whole site's HTML is built with this one tagged template, in the Worker (direct page loads) and in the
 // browser (pages opened inside the site). Every value put into a template is escaped unless it is already Html,
 // so a station name like `<script>` shows as text and can never become code.
+import { linksWithBase } from "./base.ts";
 
 export class Html {
   readonly value: string;
@@ -37,7 +38,9 @@ function write(value: Part): string {
 export function html(strings: TemplateStringsArray, ...values: Part[]): Html {
   let out = strings[0];
   for (let i = 0; i < values.length; i++) out += write(values[i]) + strings[i + 1];
-  return new Html(out);
+  // In a copy that sits in a folder (GitHub Pages, src/shared/base.ts), site links get the folder; at the root
+  // (the Worker) this does nothing.
+  return new Html(linksWithBase(out));
 }
 
 /** Text that is already safe HTML (only for strings this code wrote itself, never for directory data). */

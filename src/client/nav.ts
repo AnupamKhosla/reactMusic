@@ -4,6 +4,7 @@
 // Worker is not involved), builds the page with the same templates the Worker uses, and only then changes the
 // address and shows it. While it waits, the current page stays and a thin bar at the top shows that the next one is
 // on its way. Back and Forward show pages already seen at once.
+import { BASE, sitePath, withBase } from "../shared/base.ts";
 import { fullTitle, headTags } from "../shared/seo.ts";
 import { errorPage, resolve, type Resolved } from "../shared/router.ts";
 import { pageSkeleton } from "../shared/ui.ts";
@@ -102,7 +103,7 @@ async function buildFollowing(start: URL): Promise<{ url: URL; page: Snapshot }>
   for (let hops = 0; hops < 4; hops++) {
     const resolved = await build(url);
     if (resolved.type === "page") return { url, page: snapshotOf(resolved) };
-    url = new URL(resolved.to, window.location.origin);
+    url = new URL(withBase(resolved.to), window.location.origin);
   }
   return { url, page: snapshotOf(errorPage("error", key(url)) as Page) };
 }
@@ -157,7 +158,7 @@ function show(url: URL, page: Snapshot) {
   if (!main) return;
   setHead(page);
   main.innerHTML = page.body;
-  updateHeader(url.pathname);
+  updateHeader(sitePath(url.pathname));
   afterShow(main, page.stations);
   remember(url, page);
   countView(url, page);
@@ -169,7 +170,8 @@ function show(url: URL, page: Snapshot) {
 
 /** The page a location shows. Turning the home page dial only changes ?country=, which is not a new page. */
 export function viewOf(url: URL): string {
-  if (url.pathname !== "/") return url.pathname + url.search;
+  const pathname = sitePath(url.pathname);
+  if (pathname !== "/") return pathname + url.search;
   const params = new URLSearchParams(url.search);
   params.delete("country");
   const rest = params.toString();
@@ -297,6 +299,7 @@ export function revalidate(builtAt: number | undefined) {
 /** Links this script opens itself. Anything else (another site, a file, the dashboard) loads normally. */
 function handles(url: URL): boolean {
   if (url.origin !== window.location.origin) return false;
+  if (!url.pathname.startsWith(BASE) && url.pathname !== BASE.slice(0, -1)) return false; // outside the site's folder
   if (/^\/(api|dashboard|sitemaps?)(\/|$|\.)/.test(url.pathname)) return false;
   if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) return false; // robots.txt, sitemap.xml, images, the manifest
   return true;
@@ -331,7 +334,7 @@ export function initNav() {
     if (q.length < 2) return;
     e.preventDefault();
     (form.querySelector("input") as HTMLInputElement | null)?.blur();
-    void go(new URL(`/search?q=${encodeURIComponent(q)}`, window.location.origin));
+    void go(new URL(withBase(`/search?q=${encodeURIComponent(q)}`), window.location.origin));
   });
 
   window.addEventListener("popstate", (e) => void onPopState(e));

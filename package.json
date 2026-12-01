@@ -5,7 +5,8 @@
   "scripts": {
     "build": "vite build",
     "build:static": "VITE_STATIC=1 vite build && node scripts/build-static.ts",
-    "deploy:backups": "VITE_SITE_URL=https://liveradio.web.app npm run build:static && python3 scripts/deploy-backups.py",
+    "deploy:backups": "npm run build:static && python3 scripts/deploy-backups.py",
+    "deploy:github": "VITE_BASE=/reactMusic/ npm run build:static && python3 scripts/deploy-github-pages.py",
     "dev": "vite build && wrangler dev --var LOCAL_DEV:1",
     "typecheck": "wrangler types && tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
     "bench": "node scripts/bench.ts",

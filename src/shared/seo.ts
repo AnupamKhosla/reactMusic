@@ -3,12 +3,15 @@
 import { html, jsonScript, type Html } from "./html.ts";
 
 export const SITE_NAME = "LiveRadio";
-// The main address. The plain-hosting build for the backup addresses sets it with VITE_SITE_URL (1 Dec 2026:
-// liveradio.space lapses on 23 Dec): Vite fills import.meta.env in the browser bundle, Node's process.env covers
-// scripts/build-static.ts, and the Worker has neither, so it keeps liveradio.space.
+// The main address: the Worker's own free address (owner, 1 Dec 2026: "doesnt cloudlfare allow using this free domain
+// on same archetecture and letting main domain expire?"; liveradio.space lapses on 23 Dec and is treated as gone).
+// The Worker answers there and on liveradio.space until it lapses; every copy (Worker, plain builds on the backup
+// addresses, GitHub Pages) names this one address in canonical links and the "This is a mirror of" line, so a page
+// is the same whichever host asked. VITE_SITE_URL can still override it in a build.
 const viteEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
 const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-export const SITE_URL: string = viteEnv?.VITE_SITE_URL || nodeEnv?.VITE_SITE_URL || "https://liveradio.space";
+export const SITE_URL: string =
+  viteEnv?.VITE_SITE_URL || nodeEnv?.VITE_SITE_URL || "https://liveradio.anupamkhosla1993.workers.dev";
 export const DEFAULT_DESCRIPTION =
   "Listen to thousands of live radio stations from every country for free. Music, news, talk and sport, no sign-up, no app.";
 

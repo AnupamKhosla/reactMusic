@@ -16,7 +16,7 @@ import { robotsTxt, sitemapFile, sitemapXml } from "./sitemap.ts";
 
 // The directory asks API users to name their app; Cloudflare keeps its answers a while, shared by every visitor.
 configureDirectory({
-  extras: (cacheTtl) => ({ headers: { "User-Agent": "LiveRadio/3 (+https://liveradio.space)" }, cf: { cacheTtl, cacheEverything: true } }) as RequestInit,
+  extras: (cacheTtl) => ({ headers: { "User-Agent": "LiveRadio/3 (+https://liveradio.anupamkhosla1993.workers.dev)" }, cf: { cacheTtl, cacheEverything: true } }) as RequestInit,
 });
 // The country, language and genre lists as saved at deploy time (scripts/fetch-lists.ts), fully worked out here at
 // start-up, which isn't billed to requests. Pages then never fetch or process the lists.
